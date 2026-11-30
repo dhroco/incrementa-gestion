@@ -462,3 +462,12 @@ The sweep (`sweepPending`) SHALL email the company (`company.email`, one or more
 
 - **WHEN** the next sweep runs with the same attempt still between 24 and 48 hours left
 - **THEN** no email is sent
+
+### Requirement: Expired attempts keep being reviewed
+
+`expired` is only our own marker (Firme keeps the document in `PENDING_SIGNATURE` and the signee can request a new link and sign after the 10 days). The sweep SHALL also review `expired` attempts approved within the last 90 days and not checked in the last hour (at most 20 per run), the webhook SHALL match `expired` attempts by document code, and `refreshForDraft` SHALL review them. Reviewing reopens the attempt as `pending_signature` and runs the normal `refresh`: if Firme reports `SIGNED`/`COMPLETED` the signature is registered (PDF, evidence, document, draft `signed`, email) and counted in `rescatados`; if still pending the normal expiry rule marks it `expired` again; `REJECTED`/`CANCELLED` are mapped as usual.
+
+#### Scenario: Signed after our expiry
+
+- **WHEN** an `expired` attempt is reviewed and Firme reports `SIGNED`
+- **THEN** the attempt becomes `signed` and the contract is registered
