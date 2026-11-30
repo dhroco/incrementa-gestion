@@ -27,6 +27,9 @@ SWA_ID="$(az staticwebapp show -g "$RG" -n "swa-incrementa-${ENTORNO}" --query i
 APP_IDS=("$(az containerapp show -g "$RG" -n ca-incrementa-backend --query id -o tsv)")
 MCP_ID="$(az containerapp show -g "$RG" -n ca-incrementa-mcp --query id -o tsv 2>/dev/null || true)"
 [[ -n "$MCP_ID" ]] && APP_IDS+=("$MCP_ID")
+# Job del barrido de Firme (solo existe donde Firme está activo): el deploy también le actualiza la imagen.
+JOB_ID="$(az containerapp job show -g "$RG" -n caj-incrementa-barrido --query id -o tsv 2>/dev/null || true)"
+[[ -n "$JOB_ID" ]] && APP_IDS+=("$JOB_ID")
 
 crear_identidad() {
   local nombre="$1" subject="$2" credencial="$3"
