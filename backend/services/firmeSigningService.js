@@ -912,14 +912,17 @@ function createFirmeSigningService({
       return fail(firmeStatusFor(err), err.code || 'FIRME_API_ERROR', err.message || 'No se pudo reenviar el enlace.')
     }
 
-    if (attempt.status === 'expired') {
-      await db('firme_signing').where({ id: attempt.id }).update({
-        status: 'pending_signature',
-        link_renewed_at: clock(),
-        updated_at: clock()
-      })
-    }
-    return { ok: true, data: { id: attempt.id, status: attempt.status === 'expired' ? 'pending_signature' : attempt.status } }
+    // Firme reinicia los 10 días con cada reenvío: se reinicia también nuestro reloj (aunque el intento
+    // siguiera pendiente) y se borran los avisos de vencimiento ya enviados, para que la nueva ventana
+    // vuelva a avisar a 48 h y a 24 h.
+    await db('firme_signing').where({ id: attempt.id }).update({
+      status: 'pending_signature',
+      link_renewed_at: clock(),
+      expiry_alert_48_sent_at: null,
+      expiry_alert_24_sent_at: null,
+      updated_at: clock()
+    })
+    return { ok: true, data: { id: attempt.id, status: 'pending_signature' } }
   }
 
   async function resendLinkForDraft(draftDocumentId) {
