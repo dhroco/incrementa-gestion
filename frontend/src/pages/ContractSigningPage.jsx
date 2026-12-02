@@ -346,8 +346,15 @@ export function ContractSigningPage() {
       }))
       return
     }
+    // Cada reenvío reinicia los 10 días de plazo: se le dice a quien reenvía y hasta cuándo.
+    const data = res.data ?? {}
+    const days = data.valid_days ?? 10
+    const until = data.expires_at ? formatCreatedAt(data.expires_at) : null
+    showSuccess(
+      `Enlace reenviado${data.signee_email ? ` a ${data.signee_email}` : ''}. El enlace anterior dejó de funcionar y se reactivan los ${days} días de plazo${until && until !== '—' ? `: el nuevo enlace vence el ${until}` : ''}.`
+    )
     await loadInSignature({ quiet: true })
-  }, [loadInSignature])
+  }, [loadInSignature, showSuccess])
 
   const updateSignee = useCallback((field, value) => {
     setSignee((prev) => ({ ...prev, [field]: value }))
