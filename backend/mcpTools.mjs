@@ -437,7 +437,7 @@ export function registerMcpTools(server, deps) {
 
   server.tool(
     'estado_firma',
-    'Consulta si el firmante ya firmó un contrato enviado a firma con Firme. Consulta a Firme en el momento y, si el firmante ya firmó, deja el contrato firmado. Retorna status: «pending_signature» (enviado, el firmante aún no firma), «signed» (firmado), «rejected» (rechazado, con rejection_reason), «expired» (venció el plazo; se puede reenviar el enlace desde la web) o «failed» (el envío falló, con last_error_message). Incluye datos del firmante (signee_*). Solo lectura: no envía correos. Úsala después de firmar_contrato_electronico en un contrato con signature_flow «firme».',
+    'Consulta si el firmante ya firmó un contrato enviado a firma con Firme. Consulta a Firme en el momento y, si el firmante ya firmó, deja el contrato firmado. Retorna status: «pending_signature» (enviado, el firmante aún no firma), «signed» (firmado), «rejected» (rechazado, con rejection_reason), «expired» (pasaron los 10 días del enlace; el firmante todavía puede pedir uno nuevo y firmar, y se puede reenviar el enlace con reenviar_enlace_firma) o «failed» (el envío falló, con last_error_message). Incluye datos del firmante (signee_*) y link_expires_at (cuándo vence el enlace vigente). Solo lectura: no envía correos. Úsala después de firmar_contrato_electronico en un contrato con signature_flow «firme».',
     {
       draftDocumentId: z.string().uuid().describe('UUID del borrador (draft_document) enviado a firma')
     },
@@ -472,6 +472,7 @@ export function registerMcpTools(server, deps) {
             signee_rut: item.signee_rut,
             signee_email: item.signee_email,
             approved_at: item.approved_at,
+            link_expires_at: item.link_expires_at,
             rejection_reason: item.rejection_reason,
             last_error_code: item.last_error_code,
             last_error_message: item.last_error_message
@@ -481,6 +482,52 @@ export function registerMcpTools(server, deps) {
       return jsonToolResult({
         ok: true,
         data: { draftDocumentId, status: refreshed.data?.status ?? 'unknown' }
+      })
+    }
+  )
+
+  server.tool(
+    'reenviar_enlace_firma',
+    'Reenvía al firmante de un contrato que ya está en firma (status pending_signature o expired) un correo NUEVO de Firme con el enlace para firmar. Úsala cuando el firmante dice que no le llegó o no encuentra el correo. IMPORTANTE, dile siempre esto al usuario: (1) el enlace anterior deja de funcionar y solo sirve el nuevo; (2) se REACTIVAN los 10 días de plazo desde el reenvío (la respuesta trae la fecha exacta de vencimiento, expires_at_text); (3) el correo llega de «Firme» (no-reply@mail.firme.cl) con el asunto «Solicitud de firma de documento», y conviene pedirle al firmante que revise spam y Promociones. No tiene costo de créditos. REQUISITO PREVIO: antes de llamar, confirma explícitamente con el usuario a qué firmante se le va a enviar (nombre y correo; los obtienes con estado_firma) porque se envía un correo a un tercero. No reenvíes más de una vez seguida a la misma persona: Firme pide no repetirlo para no afectar la entrega en Gmail; si sigue sin llegar, hay que confirmar que su correo esté bien escrito. Retorna status, sent_to, valid_days, expires_at y un mensaje que debes transmitir al usuario.',
+    {
+      draftDocumentId: z.string().uuid().describe('UUID del borrador (draft_document) enviado a firma')
+    },
+    async ({ draftDocumentId }) => {
+      if (!firmeSigningService || typeof firmeSigningService.resendLinkForDraft !== 'function') {
+        return jsonToolResult({
+          ok: false,
+          code: 'FIRME_NO_DISPONIBLE',
+          message: 'Firme no está disponible.'
+        })
+      }
+      const result = await firmeSigningService.resendLinkForDraft(draftDocumentId)
+      if (result?.ok !== true) {
+        return jsonToolResult(mapServiceResult(result))
+      }
+      const data = result.data || {}
+      const expiresText = data.expires_at
+        ? new Intl.DateTimeFormat('es-CL', {
+            timeZone: 'America/Santiago',
+            dateStyle: 'long',
+            timeStyle: 'short'
+          }).format(new Date(data.expires_at))
+        : null
+      const days = data.valid_days ?? 10
+      return jsonToolResult({
+        ok: true,
+        data: {
+          draftDocumentId,
+          status: data.status,
+          sent_to: data.signee_email ?? null,
+          valid_days: days,
+          expires_at: data.expires_at ?? null,
+          expires_at_text: expiresText,
+          mensaje:
+            `Se reenvió el correo de Firme${data.signee_email ? ` a ${data.signee_email}` : ''}. ` +
+            `El enlace anterior dejó de funcionar y se reactivan los ${days} días de plazo` +
+            `${expiresText ? `: el nuevo enlace vence el ${expiresText}` : ''}. ` +
+            'El correo llega de «Firme» (no-reply@mail.firme.cl), asunto «Solicitud de firma de documento»; si no lo ve, que revise spam y Promociones.'
+        }
       })
     }
   )

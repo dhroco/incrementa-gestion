@@ -8,13 +8,14 @@ const { verifySnsMessage, isSnsHttpsUrl } = require('../lib/snsVerify')
 const { parseRut } = require('../utils/rut')
 const { yearMonthInSantiago } = require('./documentBuilderService')
 const { buildSignedAttachmentName } = require('../utils/signedAttachmentName')
-const { pickDueAlerts } = require('../utils/firmeExpiryAlerts')
+const { pickDueAlerts, expiryInstant } = require('../utils/firmeExpiryAlerts')
 const { buildSignedGcsPath, sanitizeFilePart, sha256Hex } = require('./contractSigningService')
 const { createFirmeStampService } = require('./firmeStampService')
 
 const MATERNAL_PLACEHOLDER = '.'
 const HUNG_MS = 10 * 60 * 1000
 const LINK_TTL_MS = 10 * 24 * 60 * 60 * 1000
+const LINK_VALID_DAYS = 10
 const SWEEP_STALE_MS = 10 * 60 * 1000
 const SCREEN_STALE_MS = 60 * 1000
 const ACTIVE = new Set(['sending', 'pending_signature'])
@@ -912,14 +913,29 @@ function createFirmeSigningService({
       return fail(firmeStatusFor(err), err.code || 'FIRME_API_ERROR', err.message || 'No se pudo reenviar el enlace.')
     }
 
-    if (attempt.status === 'expired') {
-      await db('firme_signing').where({ id: attempt.id }).update({
+    // Firme reinicia los 10 días con cada reenvío: se reinicia también nuestro reloj (aunque el intento
+    // siguiera pendiente) y se borran los avisos de vencimiento ya enviados, para que la nueva ventana
+    // vuelva a avisar a 48 h y a 24 h.
+    const renewedAt = clock()
+    await db('firme_signing').where({ id: attempt.id }).update({
+      status: 'pending_signature',
+      link_renewed_at: renewedAt,
+      expiry_alert_48_sent_at: null,
+      expiry_alert_24_sent_at: null,
+      updated_at: renewedAt
+    })
+    return {
+      ok: true,
+      data: {
+        id: attempt.id,
         status: 'pending_signature',
-        link_renewed_at: clock(),
-        updated_at: clock()
-      })
+        signee_email: attempt.signee_email,
+        link_renewed_at: renewedAt.toISOString(),
+        // Cada reenvío reinicia los 10 días: se informa la nueva fecha a quien reenvía.
+        expires_at: new Date(renewedAt.getTime() + LINK_TTL_MS).toISOString(),
+        valid_days: LINK_VALID_DAYS
+      }
     }
-    return { ok: true, data: { id: attempt.id, status: attempt.status === 'expired' ? 'pending_signature' : attempt.status } }
   }
 
   async function resendLinkForDraft(draftDocumentId) {
@@ -948,6 +964,7 @@ function createFirmeSigningService({
         last_error_message: latest.last_error_message ?? null,
         rejection_reason: latest.rejection_reason ?? null,
         approved_at: latest.approved_at,
+        link_expires_at: expiryInstant(latest, LINK_TTL_MS).toISOString(),
         attempt: latest.attempt
       })
     }

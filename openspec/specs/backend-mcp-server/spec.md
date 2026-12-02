@@ -555,3 +555,13 @@ This description is a prompt mitigation, not a control. The handler MUST NOT ver
 - **THEN** the tool returns `ok: false` with message `El apellido paterno es obligatorio.`
 - **AND** no supplier row is inserted
 
+
+
+### Requirement: Resend the signature link from MCP
+
+The MCP server SHALL expose `reenviar_enlace_firma({ draftDocumentId })`, which calls `firmeSigningService.resendLinkForDraft` and resends Firme's invitation email for a contract in `pending_signature` or `expired`. The tool description SHALL require explicit user confirmation of the signee before calling it and SHALL tell the assistant to inform the user that (1) the previous link stops working, (2) the 10-day term restarts from the resend, with the exact new expiry date, and (3) the email comes from Firme (`no-reply@mail.firme.cl`, subject «Solicitud de firma de documento»). A successful response SHALL include `sent_to`, `valid_days`, `expires_at`, `expires_at_text` (Santiago time) and a `mensaje` stating that the 10 days are reactivated until that date. `estado_firma` SHALL include `link_expires_at`. The web «Reenviar enlace»/«Renovar enlace» action SHALL show the same information after a successful resend.
+
+#### Scenario: Resend informs the new term
+
+- **WHEN** the tool resends the link of a pending contract
+- **THEN** the response `mensaje` names the recipient, says the 10 days are reactivated and gives the new expiry date

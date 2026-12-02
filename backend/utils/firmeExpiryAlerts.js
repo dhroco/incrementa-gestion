@@ -24,7 +24,11 @@ function pickDueAlerts(attempts, now, ttlMs) {
     const sent48 = Boolean(attempt.expiry_alert_48_sent_at)
     const sent24 = Boolean(attempt.expiry_alert_24_sent_at)
     if (remaining <= 24 * HOUR_MS) {
-      if (!sent24) due.push({ attempt, hours: 24, expiresAt, mark: ['expiry_alert_48_sent_at', 'expiry_alert_24_sent_at'] })
+      // Solo se marcan las columnas aún vacías: el aviso de 24 h no pisa la fecha del de 48 h.
+      if (!sent24) {
+        const mark = sent48 ? ['expiry_alert_24_sent_at'] : ['expiry_alert_48_sent_at', 'expiry_alert_24_sent_at']
+        due.push({ attempt, hours: 24, expiresAt, mark })
+      }
     } else if (!sent48) {
       due.push({ attempt, hours: 48, expiresAt, mark: ['expiry_alert_48_sent_at'] })
     }
