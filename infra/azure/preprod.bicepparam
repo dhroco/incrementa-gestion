@@ -32,6 +32,10 @@ param imagenBackend = ''
 param usarFirme = false
 param firmeApiUrl = 'https://staging.api.documentos.firme.cl'
 
+// Integración con Odoo: clave maestra de cifrado. false hasta cargar ODOO-CLAVE-CIFRADO en Key Vault
+// (scripts/cargar-clave-cifrado-odoo.sh preprod); con true la reciben el backend y el MCP.
+param usarClaveOdoo = false
+
 // Odoo 19 de prueba (proyecto órdenes de compra). Antes de pasar a true: scripts/preparar-odoo.sh.
 // odooIpPermitidas: tu IP pública con /32 (curl ifconfig.me). Si cambia, editar aquí y volver a aplicar.
 param incluirOdoo = true
