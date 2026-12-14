@@ -7,7 +7,8 @@ const SUBJECTS = [
   { id: 'DocumentBuilder', label: 'Constructor de documento' },
   { id: 'Contract', label: 'Consulta de contratos' },
   { id: 'Dashboard', label: 'Dashboard' },
-  { id: 'RolePermission', label: 'Roles y permisos' }
+  { id: 'RolePermission', label: 'Roles y permisos' },
+  { id: 'OdooIntegration', label: 'Integración con Odoo' }
 ]
 
 const ACTIONS_BY_SUBJECT = {
@@ -19,7 +20,8 @@ const ACTIONS_BY_SUBJECT = {
   DocumentBuilder: ['use'],
   Contract: ['read', 'sign'],
   Dashboard: ['read'],
-  RolePermission: ['read', 'create', 'update']
+  RolePermission: ['read', 'create', 'update'],
+  OdooIntegration: ['read', 'update']
 }
 
 const ACTION_LABELS = {
