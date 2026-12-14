@@ -726,6 +726,27 @@ async function listIdentityDocumentTypes() {
   return { ok: true, data: { items: rows } }
 }
 
+/**
+ * Devuelve el proveedor que ya tiene ese correo (sin distinguir mayúsculas), o null.
+ * `excludeId`: al editar, el propio proveedor no cuenta.
+ */
+async function findEmailOwner(email, { excludeId = null } = {}) {
+  const normalized = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  if (!normalized) return null
+  // ILIKE sin comodines: el guion bajo y el % son comunes en correos y valdrían como comodín.
+  const exact = normalized.replace(/[\\%_]/g, (c) => `\\${c}`)
+  const query = db('supplier as owner')
+    .leftJoin('supplier_persona_natural as p', 'p.supplier_id', 'owner.id')
+    .leftJoin('supplier_empresa as e', 'e.supplier_id', 'owner.id')
+    .select('owner.id', 'owner.supplier_type', 'p.full_name', 'e.razon_social')
+    .whereILike('owner.email', exact)
+  if (excludeId) query.where('owner.id', '<>', excludeId)
+  const row = await query.first()
+  if (!row) return null
+  const name = row.supplier_type === 'empresa' ? row.razon_social : row.full_name
+  return { id: row.id, name: name || 'otro proveedor' }
+}
+
 async function createSupplier({ payload, userId }) {
   const documentTypes = await loadIdentityDocumentTypes()
   const v = validatePayload(payload, { partial: false, documentTypes })
@@ -923,6 +944,7 @@ module.exports = {
   getSupplierDocumentForView,
   createSupplier,
   updateSupplier,
+  findEmailOwner,
   listIdentityDocumentTypes,
   normalizeSupplier,
   _formatRutDisplay: formatRutDisplay,

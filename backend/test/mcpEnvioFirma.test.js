@@ -62,7 +62,10 @@ test('firmar_contrato_electronico usa signee_suggestion y el perfil MCP', async 
       }
     }
   })
-  const out = await call(server, 'firmar_contrato_electronico', { draftDocumentId: DRAFT_ID })
+  const out = await call(server, 'firmar_contrato_electronico', {
+    draftDocumentId: DRAFT_ID,
+    confirmo_envio_a: 'firmante@example.com'
+  })
   assert.equal(out.ok, true)
   assert.equal(out.data.status, 'pending_signature')
   assert.equal(out.data.signingId, 's1')
@@ -93,7 +96,8 @@ test('firmar_contrato_electronico: lo que envía el usuario pisa la sugerencia',
   })
   const out = await call(server, 'firmar_contrato_electronico', {
     draftDocumentId: DRAFT_ID,
-    firmante: { email: ' otro@example.com ', first_names: '' }
+    firmante: { email: ' otro@example.com ', first_names: '' },
+    confirmo_envio_a: 'otro@example.com'
   })
   assert.equal(out.ok, true)
   assert.equal(received.signee.email, 'otro@example.com')
@@ -108,7 +112,10 @@ test('firmar_contrato_electronico devuelve el error del servicio tal cual', asyn
       sendToFirme: async () => ({ ok: false, status: 409, code: 'NO_APLICA_FIRME', message: 'Este contrato no se envía por Firme.' })
     }
   })
-  const out = await call(server, 'firmar_contrato_electronico', { draftDocumentId: DRAFT_ID })
+  const out = await call(server, 'firmar_contrato_electronico', {
+    draftDocumentId: DRAFT_ID,
+    confirmo_envio_a: 'firmante@example.com'
+  })
   assert.equal(out.ok, false)
   assert.equal(out.code, 'NO_APLICA_FIRME')
 })

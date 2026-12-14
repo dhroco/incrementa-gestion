@@ -2,6 +2,9 @@
  * Tras cambiar herramientas o parámetros MCP, reinicie Claude Desktop para recargar el servidor.
  */
 import { z } from 'zod'
+import supplierEmailGuard from './services/supplierEmailGuard.js'
+
+const { checkSharedEmail } = supplierEmailGuard
 
 export const MCP_USER_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -262,7 +265,7 @@ export function registerMcpTools(server, deps) {
 
   server.tool(
     'crear_proveedor',
-    'Crea un nuevo proveedor global. Requiere supplier_type (persona_natural o empresa), country_code (ISO-3166-1 alfa-2: CL o MX según el catálogo), document_number (identificador tributario canónico: RUT chileno o RFC mexicano; también se aceptan los alias rut / rut_empresa) y email (correo válido; se guarda en minúsculas). Para supplier_type empresa, email es el correo del representante legal (quien firmará el contrato), no una casilla general de la empresa; rep_document_number o alias rut_rep_legal es opcional. phone es opcional y se guarda como se escribe (sin normalizar a E.164). Las partes del nombre son opcionales: first_names, last_name, maternal_last_name, rep_first_names, rep_last_name y rep_maternal_last_name. Si se omiten, el alta se comporta como hasta ahora (full_name o nombre_rep_legal). Usa listar_proveedores primero para evitar duplicados. Si incluye social_networks, llama listar_catalogo_redes antes para obtener catalog_id válidos. Retorna el proveedor creado con su id.',
+    'Crea un nuevo proveedor global. Requiere supplier_type (persona_natural o empresa), country_code (ISO-3166-1 alfa-2: CL o MX según el catálogo), document_number (identificador tributario canónico: RUT chileno o RFC mexicano; también se aceptan los alias rut / rut_empresa) y email (correo válido; se guarda en minúsculas). Para supplier_type empresa, email es el correo del representante legal (quien firmará el contrato), no una casilla general de la empresa; rep_document_number o alias rut_rep_legal es opcional. phone es opcional y se guarda como se escribe (sin normalizar a E.164). Las partes del nombre son opcionales: first_names, last_name, maternal_last_name, rep_first_names, rep_last_name y rep_maternal_last_name. Si se omiten, el alta se comporta como hasta ahora (full_name o nombre_rep_legal). Usa listar_proveedores primero para evitar duplicados. Si el correo ya pertenece a OTRO proveedor, la herramienta responde EMAIL_IN_USE con el nombre del dueño: no lo reintentes por tu cuenta; muestra el aviso a la persona y pregúntale si el correo es correcto (suele ser un error de copia, y el correo es donde Firme manda el enlace de firma). Solo si la persona confirma que de verdad es el mismo correo, repite con allow_shared_email: true dentro de payload. Si incluye social_networks, llama listar_catalogo_redes antes para obtener catalog_id válidos. Retorna el proveedor creado con su id.',
     {
       payload: z
         .object({})
@@ -274,6 +277,8 @@ export function registerMcpTools(server, deps) {
     async ({ payload }) => {
       const actor = await resolveActorProfileId(getUserProfileIdByUserId)
       if (!actor.ok) return jsonToolResult(actor)
+      const shared = await checkSharedEmail({ service: supplierService, payload })
+      if (shared) return jsonToolResult(mapServiceResult(shared))
       const result = await supplierService.createSupplier({
         payload,
         userId: actor.profileId
@@ -284,7 +289,7 @@ export function registerMcpTools(server, deps) {
 
   server.tool(
     'actualizar_proveedor',
-    'Actualiza un proveedor existente por id. Acepta campos parciales; email y phone son opcionales (omitirlos no cambia el valor; un proveedor sin email se puede actualizar sin enviar email). country_code y document_number (o alias rut / rut_empresa) se revalidan si se envían. Para supplier_type empresa, email es el correo del representante legal (quien firmará el contrato), no una casilla general de la empresa. Las partes del nombre son opcionales: first_names, last_name, maternal_last_name, rep_first_names, rep_last_name y rep_maternal_last_name. Si se omiten, la actualización se comporta como hasta ahora. social_networks reemplaza la lista completa si se envía (llama listar_catalogo_redes antes para obtener catalog_id válidos). No permite cambiar supplier_type.',
+    'Actualiza un proveedor existente por id. Acepta campos parciales; email y phone son opcionales (omitirlos no cambia el valor; un proveedor sin email se puede actualizar sin enviar email). country_code y document_number (o alias rut / rut_empresa) se revalidan si se envían. Para supplier_type empresa, email es el correo del representante legal (quien firmará el contrato), no una casilla general de la empresa. Las partes del nombre son opcionales: first_names, last_name, maternal_last_name, rep_first_names, rep_last_name y rep_maternal_last_name. Si se omiten, la actualización se comporta como hasta ahora. social_networks reemplaza la lista completa si se envía (llama listar_catalogo_redes antes para obtener catalog_id válidos). No permite cambiar supplier_type. Si el correo ya pertenece a OTRO proveedor, la herramienta responde EMAIL_IN_USE con el nombre del dueño: no lo reintentes por tu cuenta; muestra el aviso a la persona y pregúntale si el correo es correcto (suele ser un error de copia, y el correo es donde Firme manda el enlace de firma). Solo si la persona confirma que de verdad es el mismo correo, repite con allow_shared_email: true dentro de payload.',
     {
       id: z.string().uuid().describe('UUID del proveedor a actualizar'),
       payload: z
@@ -297,6 +302,8 @@ export function registerMcpTools(server, deps) {
     async ({ id, payload }) => {
       const actor = await resolveActorProfileId(getUserProfileIdByUserId)
       if (!actor.ok) return jsonToolResult(actor)
+      const shared = await checkSharedEmail({ service: supplierService, payload, excludeId: id })
+      if (shared) return jsonToolResult(mapServiceResult(shared))
       const result = await supplierService.updateSupplier(id, {
         payload,
         userId: actor.profileId
@@ -346,7 +353,7 @@ export function registerMcpTools(server, deps) {
     }
   )
 
-  async function enviarAFirma({ draftDocumentId, firmante, actor }) {
+  async function enviarAFirma({ draftDocumentId, firmante, actor, confirmoEnvioA }) {
     let suggestion = {}
     try {
       const pending = await contractSigningService.listPendingSignature()
@@ -365,6 +372,31 @@ export function registerMcpTools(server, deps) {
       maternalLastName: pick('maternal_last_name'),
       documentNumber: pick('document_number'),
       email: pick('email')
+    }
+    // El enlace de firma sale por correo a un tercero: la herramienta no envía hasta que quien llama
+    // repita el correo de destino que la persona vio y confirmó (un error de correo ya mandó un
+    // contrato a otra persona).
+    const destino = signee.email.trim().toLowerCase()
+    const confirmado = typeof confirmoEnvioA === 'string' ? confirmoEnvioA.trim().toLowerCase() : ''
+    // Sin correo de destino no hay nada que confirmar: sendToFirme lo rechaza con su propio mensaje.
+    if (destino !== '' && (confirmado === '' || confirmado !== destino)) {
+      return {
+        ok: false,
+        code: 'CONFIRMAR_DESTINATARIO',
+        message:
+          confirmado === ''
+            ? 'Todavía no se envió nada. Muestra a la persona a quién se enviará el enlace de firma (nombre, RUT y correo) y pídele que confirme. Con su confirmación, vuelve a llamar con confirmo_envio_a igual al correo de destino.'
+            : 'El correo confirmado no coincide con el de destino. Todavía no se envió nada. Muestra de nuevo los datos y confirma el correo exacto.',
+        data: {
+          destinatario: {
+            nombres: [signee.firstName, signee.lastName, signee.maternalLastName]
+              .filter(Boolean)
+              .join(' '),
+            rut: signee.documentNumber,
+            correo: signee.email
+          }
+        }
+      }
     }
     const result = await firmeSigningService.sendToFirme({
       draftDocumentId,
@@ -393,7 +425,7 @@ export function registerMcpTools(server, deps) {
 
   server.tool(
     'firmar_contrato_electronico',
-    'Inicia el proceso de firma de un contrato pendiente; la herramienta elige sola el camino según signature_flow. FIRME (proveedor con RUT chileno): equivale a «Aprobar y enviar a firma»: estampa la rúbrica de la empresa, aprueba el contrato y Firme envía un CORREO al firmante con el enlace para firmar; el contrato queda «en firma» (status pending_signature) hasta que el firmante firme, y se descuenta un crédito de Firme al completarse. INTERNA (proveedor sin RUT chileno): agrega la página de firma al PDF, lo guarda, crea el registro de documento firmado y lo envía por email a la Empresa. REQUISITO PREVIO: antes de llamar, muestra al usuario el contrato y, si el flujo es firme, los datos del firmante (nombres, apellidos, RUT y correo; por defecto los de signee_suggestion de listar_documentos_pendientes_firma) y espera su confirmación explícita, porque se envía un correo a un tercero. Si el usuario corrige algún dato del firmante, pásalo en firmante (los campos que no envíes se toman de signee_suggestion). Retorna confirmación de éxito; en flujo firme incluye signingId, status y el correo al que se envió. Para saber después si el firmante ya firmó, usa estado_firma.',
+    'Inicia el proceso de firma de un contrato pendiente; la herramienta elige sola el camino según signature_flow. FIRME (proveedor con RUT chileno): equivale a «Aprobar y enviar a firma»: estampa la rúbrica de la empresa, aprueba el contrato y Firme envía un CORREO al firmante con el enlace para firmar; el contrato queda «en firma» (status pending_signature) hasta que el firmante firme, y se descuenta un crédito de Firme al completarse. INTERNA (proveedor sin RUT chileno): agrega la página de firma al PDF, lo guarda, crea el registro de documento firmado y lo envía por email a la Empresa. REQUISITO PREVIO: antes de llamar, muestra al usuario el contrato y, si el flujo es firme, los datos del firmante (nombres, apellidos, RUT y correo; por defecto los de signee_suggestion de listar_documentos_pendientes_firma) y espera su confirmación explícita, porque se envía un correo a un tercero. La herramienta lo exige: la primera llamada, sin confirmo_envio_a, NO envía y devuelve CONFIRMAR_DESTINATARIO con el nombre, el RUT y el correo de destino; muéstraselos a la persona y, solo cuando confirme el correo, vuelve a llamar con confirmo_envio_a igual a ese correo. Si el usuario corrige algún dato del firmante, pásalo en firmante (los campos que no envíes se toman de signee_suggestion). Retorna confirmación de éxito; en flujo firme incluye signingId, status y el correo al que se envió. Para saber después si el firmante ya firmó, usa estado_firma.',
     {
       draftDocumentId: z.string().uuid().describe('UUID del borrador (draft_document) pendiente de firma'),
       firmante: z
@@ -405,9 +437,15 @@ export function registerMcpTools(server, deps) {
           email: z.string().optional().describe('Correo del firmante, donde Firme envía el enlace')
         })
         .optional()
-        .describe('Solo flujo firme: datos del firmante; los que falten se toman de signee_suggestion del borrador')
+        .describe('Solo flujo firme: datos del firmante; los que falten se toman de signee_suggestion del borrador'),
+      confirmo_envio_a: z
+        .string()
+        .optional()
+        .describe(
+          'Solo flujo firme: el correo de destino, escrito exactamente, que la persona vio y confirmó. Sin él (o si no coincide) la herramienta NO envía y devuelve CONFIRMAR_DESTINATARIO con los datos para mostrar.'
+        )
     },
-    async ({ draftDocumentId, firmante }) => {
+    async ({ draftDocumentId, firmante, confirmo_envio_a }) => {
       const actor = await resolveActorProfileId(getUserProfileIdByUserId)
       if (!actor.ok) {
         return jsonToolResult(actor)
@@ -416,7 +454,9 @@ export function registerMcpTools(server, deps) {
       if (firmeSigningService) {
         const mode = await firmeSigningService.getSigningMode(draftDocumentId)
         if (mode === 'firme') {
-          return jsonToolResult(await enviarAFirma({ draftDocumentId, firmante, actor }))
+          return jsonToolResult(
+            await enviarAFirma({ draftDocumentId, firmante, actor, confirmoEnvioA: confirmo_envio_a })
+          )
         }
         if (mode === 'blocked') {
           return jsonToolResult({

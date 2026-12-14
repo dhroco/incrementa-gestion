@@ -59,6 +59,9 @@ param correoDataLocation string = 'Brazil'
 @description('Firma con Firme: lee FIRME-API-TOKEN y FIRME-LEGAL-ENTITY-ID de Key Vault (tienen que existir antes de aplicar; scripts/cargar-secreto-firme.sh) y crea el job del barrido. false: sin Firme, la firma queda bloqueada.')
 param usarFirme bool = false
 
+@description('Integración con Odoo: lee ODOO-CLAVE-CIFRADO de Key Vault (tiene que existir antes de aplicar; scripts/cargar-clave-cifrado-odoo.sh) y la pasa al backend y al MCP como ODOO_CLAVE_CIFRADO. Con ella se cifra la clave de API de Odoo guardada en PostgreSQL. false: sin la variable (la integración no puede guardar claves).')
+param usarClaveOdoo bool = false
+
 @description('Réplicas mínimas del backend. 0: se apaga tras unos minutos sin uso y la primera consulta espera ~30 s (arranque en frío). 1: siempre encendido (prod).')
 @minValue(0)
 @maxValue(1)
@@ -247,6 +250,7 @@ module apps 'modulos/containerapps.bicep' = {
     mcpRutaSecreta: mcpRutaSecreta
     mcpIpPermitidas: mcpIpPermitidas
     usarFirme: usarFirme
+    usarClaveOdoo: usarClaveOdoo
     minReplicasBackend: minReplicasBackend
     minReplicasMcp: minReplicasMcp
     firmeApiUrl: firmeApiUrl

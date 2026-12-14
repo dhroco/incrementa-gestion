@@ -1,0 +1,24 @@
+{
+  "color": "amarillo",
+  "resumen": "El plan es implementable y openspec validate pasa; toca esquema (migración nueva), permisos (subject OdooIntegration) y cifrado de secretos, así que requiere mirada humana. No hay pruebas existentes opuestas; agregué las tareas de prueba que faltaban (espejo del catálogo en frontend, probar sin fila, desactivar).",
+  "hallazgos": [
+    {
+      "gravedad": "media",
+      "donde": "backend/migrations/202612140001_odoo_connection.js",
+      "que": "Migración nueva con restricciones (singleton UNIQUE/CHECK, FK ON DELETE SET NULL) en una tabla que guarda un secreto cifrado; el escenario de esquema solo se verifica inspeccionando el archivo, sin prueba que lo ejecute.",
+      "como_arreglar": "El Arquitecto revisa la migración y la aplica primero en pre-prod; confirmar que ODOO_CLAVE_CIFRADO esté publicada antes de usar los endpoints."
+    },
+    {
+      "gravedad": "media",
+      "donde": "backend/config/permissionsCatalog.js y rutas /api/admin/odoo/*",
+      "que": "Cambia la autorización: nuevo subject OdooIntegration y rutas que administran credenciales de un sistema externo.",
+      "como_arreglar": "Verificar que ningún rol reciba el permiso y que las cuatro rutas usen authorize con read/update como especifica el diseño."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "openspec/changes/odoo-conexion/tasks.md",
+      "que": "Faltaban tareas de prueba para el espejo del catálogo en frontend y para probar/activar sin fila.",
+      "como_arreglar": "Ya agregadas (5.5 y ampliación de 4.3)."
+    }
+  ]
+}

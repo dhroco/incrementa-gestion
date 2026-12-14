@@ -1,0 +1,378 @@
+version: 1
+ablaciones:
+  - id: repo-credentials-match
+    que: saveTestResult verifica que las credenciales esperadas coincidan con las de
+      la fila; sin esto, se pisa un resultado de prueba con otro durante
+      concurrencia
+    archivo: backend/services/odooConnectionRepository.js
+    buscar: |2-
+          if (!expected) return null
+          const saved = await knex('odoo_connection')
+            .where({
+              singleton: true,
+              base_url: expected.base_url,
+              database_name: expected.database_name,
+              login: expected.login,
+              api_key_encrypted: expected.api_key_encrypted
+            })
+    reemplazar: |2-
+          if (!expected) return null
+          const saved = await knex('odoo_connection')
+            .where({
+              singleton: true
+            })
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: repo-expected-required
+    que: saveTestResult retorna null si expected es falsy; sin esto, intenta guardar
+      resultado sin credenciales conocidas
+    archivo: backend/services/odooConnectionRepository.js
+    buscar: |2-
+        async function saveTestResult(patch, expected) {
+          if (!expected) return null
+    reemplazar: |2-
+        async function saveTestResult(patch, expected) {
+          if (false) return null
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: repo-activate-needs-test
+    que: setActive verifica last_test_ok en la cláusula WHERE para activar; sin
+      esto, se puede activar sin haber probado
+    archivo: backend/services/odooConnectionRepository.js
+    buscar: |2-
+          const where = { singleton: true }
+          if (patch.is_active === true) where.last_test_ok = true
+    reemplazar: |2-
+          const where = { singleton: true }
+          if (false && patch.is_active === true) where.last_test_ok = true
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: repo-preserve-status-on-expiry-only
+    que: save no pisa is_active y last_test_* cuando no vienen en el input (guardado
+      de expiry); sin esto, se pierden esos campos
+    archivo: backend/services/odooConnectionRepository.js
+    buscar: |2-
+          if (!hasOwn(row, 'is_active')) {
+            delete updateRow.is_active
+            delete updateRow.last_test_at
+            delete updateRow.last_test_ok
+            delete updateRow.last_test_message
+          }
+    reemplazar: |2-
+          if (false) {
+            delete updateRow.is_active
+            delete updateRow.last_test_at
+            delete updateRow.last_test_ok
+            delete updateRow.last_test_message
+          }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: service-detect-credentials-changed
+    que: testConnection detecta cuando las credenciales cambiaron durante la prueba
+      (saveTestResult retorna null); sin esto, el resultado se pierde pero se
+      reporta como éxito
+    archivo: backend/services/odooConnectionService.js
+    buscar: >2-
+          message = redact(message, [plaintext, row.api_key_encrypted])
+          const saved = await repo.saveTestResult(
+            {
+              last_test_at: timestamp,
+              last_test_ok: testOk,
+              last_test_message: message,
+              updated_at: timestamp,
+              updated_by: actorUserProfileId ?? null
+            },
+            {
+              base_url: row.base_url,
+              database_name: row.database_name,
+              login: row.login,
+              api_key_encrypted: row.api_key_encrypted
+            }
+          )
+          if (!saved) {
+            const current = await repo.load()
+            return {
+              ok: true,
+              data: {
+                ...toPublicView(current),
+                test: { ok: false, message: 'La conexión cambió durante la prueba' }
+              }
+            }
+          }
+    reemplazar: >2-
+          message = redact(message, [plaintext, row.api_key_encrypted])
+          const saved = await repo.saveTestResult(
+            {
+              last_test_at: timestamp,
+              last_test_ok: testOk,
+              last_test_message: message,
+              updated_at: timestamp,
+              updated_by: actorUserProfileId ?? null
+            },
+            {
+              base_url: row.base_url,
+              database_name: row.database_name,
+              login: row.login,
+              api_key_encrypted: row.api_key_encrypted
+            }
+          )
+          if (false) {
+            const current = await repo.load()
+            return {
+              ok: true,
+              data: {
+                ...toPublicView(current),
+                test: { ok: false, message: 'La conexión cambió durante la prueba' }
+              }
+            }
+          }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: service-activate-detect-conflict
+    que: setActive detecta cuando falla la activación en el repositorio (setActive
+      retorna null); sin esto, no se reporta error cuando hay conflicto de
+      concurrencia
+    archivo: backend/services/odooConnectionService.js
+    buscar: |2-
+          const timestamp = now()
+          const saved = await repo.setActive({
+            is_active: active,
+            updated_at: timestamp,
+            updated_by: actorUserProfileId ?? null
+          })
+          if (!saved) {
+            if (active === true) {
+              return {
+                ok: false,
+                status: 409,
+                code: 'ODOO_TEST_REQUIRED',
+                message: 'Prueba la conexión antes de activarla'
+              }
+            }
+            return notConfigured()
+          }
+    reemplazar: |2-
+          const timestamp = now()
+          const saved = await repo.setActive({
+            is_active: active,
+            updated_at: timestamp,
+            updated_by: actorUserProfileId ?? null
+          })
+          if (false) {
+            if (active === true) {
+              return {
+                ok: false,
+                status: 409,
+                code: 'ODOO_TEST_REQUIRED',
+                message: 'Prueba la conexión antes de activarla'
+              }
+            }
+            return notConfigured()
+          }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: grave
+  - id: asymd-timezone
+    que: asYmd usa hora local de la máquina en vez de UTC; sin esto, fechas de
+      vencimiento usan UTC y causan desfase en Chile
+    archivo: backend/services/odooConnectionService.js
+    buscar: |2-
+        if (value instanceof Date && !Number.isNaN(value.getTime())) {
+          const year = value.getFullYear()
+          const month = String(value.getMonth() + 1).padStart(2, '0')
+          const day = String(value.getDate()).padStart(2, '0')
+          return `${year}-${month}-${day}`
+        }
+    reemplazar: |2-
+        if (value instanceof Date && !Number.isNaN(value.getTime())) {
+          return value.toISOString().slice(0, 10)
+        }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionConcurrency.test.js
+    gravedad: borde
+  - id: api-key-no-encrypt
+    que: la clave API se cifra antes de guardar; sin cifrado, entra en texto plano
+    archivo: backend/services/odooConnectionService.js
+    buscar: "const ciphertext = apiKey ? secretBox.encrypt(apiKey) :
+      existing.api_key_encrypted"
+    reemplazar: const ciphertext = apiKey || (existing?.api_key_encrypted ?? '')
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave
+  - id: http-no-validation-prod
+    que: validateOdooBaseUrl rechaza http en prod; sin esto, URLs internas usan http
+    archivo: backend/lib/odooClient.js
+    buscar: |2-
+        if (parsed.protocol === 'http:') {
+          if (environment === 'prod') {
+            return failUrl('En producción la URL debe ser https')
+          }
+    reemplazar: |2-
+        if (parsed.protocol === 'http:') {
+          if (false) {
+            return failUrl('En producción la URL debe ser https')
+          }
+    prueba: cd backend && env -u DATABASE_URL npm test -- test/odooClient.test.js
+    gravedad: grave
+  - id: activate-no-test-required
+    que: setActive rechaza activar sin last_test_ok; sin esto, se activa sin probar
+    archivo: backend/services/odooConnectionService.js
+    buscar: |2-
+          if (active === true && row.last_test_ok !== true) {
+            return {
+              ok: false,
+              status: 409,
+              code: 'ODOO_TEST_REQUIRED',
+              message: 'Prueba la conexión antes de activarla'
+            }
+          }
+    reemplazar: |2-
+          if (false && row.last_test_ok !== true) {
+            return {
+              ok: false,
+              status: 409,
+              code: 'ODOO_TEST_REQUIRED',
+              message: 'Prueba la conexión antes de activarla'
+            }
+          }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave
+  - id: credentials-change-keeps-active
+    que: cambiar credenciales pone is_active=false; sin esto, se activa con
+      credenciales viejas
+    archivo: backend/services/odooConnectionService.js
+    buscar: |2-
+            ...(credentialsChanged
+              ? {
+                  is_active: false,
+                  last_test_at: null,
+                  last_test_ok: null,
+                  last_test_message: null
+                }
+              : {}),
+    reemplazar: |2-
+            ...(credentialsChanged
+              ? {
+                  is_active: existing?.is_active === true,
+                  last_test_at: null,
+                  last_test_ok: null,
+                  last_test_message: null
+                }
+              : {}),
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave
+  - id: credentials-change-keeps-test
+    que: cambiar credenciales limpia last_test_*; sin esto, prueba vieja se mantiene
+      y es engañosa
+    archivo: backend/services/odooConnectionService.js
+    buscar: |2-
+                  is_active: false,
+                  last_test_at: null,
+                  last_test_ok: null,
+                  last_test_message: null
+    reemplazar: |2-
+                  is_active: false,
+                  last_test_at: existing?.last_test_at ?? null,
+                  last_test_ok: existing?.last_test_ok ?? null,
+                  last_test_message: existing?.last_test_message ?? null
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: borde
+  - id: strip-secret-no-redaction
+    que: stripSecret elimina la clave de los mensajes de error; sin él, se revela en
+      logs o respuesta
+    archivo: backend/lib/odooClient.js
+    buscar: |-
+      function stripSecret(value, apiKey) {
+        if (typeof value !== 'string') return null
+        const stripped = apiKey ? value.split(apiKey).join('') : value
+        return stripped
+      }
+    reemplazar: |-
+      function stripSecret(value, apiKey) {
+        return value
+      }
+    prueba: cd backend && env -u DATABASE_URL npm test -- test/odooClient.test.js
+    gravedad: grave
+  - id: redirect-no-error
+    que: call pasa redirect='error' al fetch para evitar seguir redirecciones; sin
+      esto, un redirect a otro servidor se sigue transparente
+    archivo: backend/lib/odooClient.js
+    buscar: |
+        response = await fetchImpl(`${baseUrl}/json/2/${model}/${method}`, {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+    reemplazar: |
+        response = await fetchImpl(`${baseUrl}/json/2/${model}/${method}`, {
+          method: 'POST',
+          headers: {
+    prueba: cd backend && env -u DATABASE_URL npm test -- test/odooClient.test.js
+    gravedad: grave
+  - id: database-name-no-pattern
+    que: saveConnection valida que el nombre de base solo tenga caracteres válidos;
+      sin esto, se acepta un nombre con espacios o saltos de línea
+    archivo: backend/services/odooConnectionService.js
+    buscar: |
+      const databaseName = trimmedText(body.database_name)
+      if (!databaseName) return validation('Ingresa el nombre de la base')
+      if (!DATABASE_NAME_PATTERN.test(databaseName)) {
+        return validation('El nombre de la base no es válido')
+      }
+    reemplazar: |
+      const databaseName = trimmedText(body.database_name)
+      if (!databaseName) return validation('Ingresa el nombre de la base')
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave
+  - id: api-key-no-pattern
+    que: saveConnection valida que la clave de API solo tenga caracteres imprimibles;
+      sin esto, se acepta una clave con espacios o caracteres de control
+    archivo: backend/services/odooConnectionService.js
+    buscar: |
+      const existing = await repo.load()
+      if (!existing && !apiKey) return validation('Ingresa la clave de API')
+      if (apiKey && !API_KEY_PATTERN.test(apiKey)) {
+        return validation('La clave de API no es válida')
+      }
+    reemplazar: |
+      const existing = await repo.load()
+      if (!existing && !apiKey) return validation('Ingresa la clave de API')
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave
+  - id: encryption-error-not-caught
+    que: saveConnection atrapa errores SECRET_KEY_ del cifrado anterior y retorna
+      503; sin esto, error anterior se silencia y se guarda null como clave
+    archivo: backend/services/odooConnectionService.js
+    buscar: |
+      let ciphertext = existing ? existing.api_key_encrypted : null
+      if (apiKey) {
+        try {
+          ciphertext = secretBox.encrypt(apiKey)
+        } catch (err) {
+          if (err && typeof err.code === 'string' && err.code.startsWith('SECRET_KEY_')) {
+            return encryptionNotConfigured()
+          }
+          throw err
+        }
+      }
+    reemplazar: |
+      let ciphertext = existing ? existing.api_key_encrypted : null
+      if (apiKey) {
+        try {
+          ciphertext = secretBox.encrypt(apiKey)
+        } catch (err) {
+          throw err
+        }
+      }
+    prueba: cd backend && env -u DATABASE_URL npm test --
+      test/odooConnectionService.test.js
+    gravedad: grave

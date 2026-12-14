@@ -1,5 +1,6 @@
 const { sendOk, sendError } = require('../http/responses')
 const supplierService = require('../services/supplierService')
+const { checkSharedEmail } = require('../services/supplierEmailGuard')
 
 function createSupplierController({ service = supplierService, getUserProfileIdByUserId } = {}) {
   async function requireActorUserProfileId(req, res) {
@@ -54,6 +55,10 @@ function createSupplierController({ service = supplierService, getUserProfileIdB
     postCreate: async (req, res) => {
       const userId = await requireActorUserProfileId(req, res)
       if (userId == null) return
+      const shared = await checkSharedEmail({ service, payload: req.body })
+      if (shared) {
+        return sendError(res, { status: shared.status, code: shared.code, message: shared.message })
+      }
       const result = await service.createSupplier({ payload: req.body, userId })
       if (!result.ok) {
         return sendError(res, {
@@ -68,6 +73,10 @@ function createSupplierController({ service = supplierService, getUserProfileIdB
     putUpdate: async (req, res) => {
       const userId = await requireActorUserProfileId(req, res)
       if (userId == null) return
+      const shared = await checkSharedEmail({ service, payload: req.body, excludeId: req.params?.id })
+      if (shared) {
+        return sendError(res, { status: shared.status, code: shared.code, message: shared.message })
+      }
       const result = await service.updateSupplier(req.params?.id, { payload: req.body, userId })
       if (!result.ok) {
         return sendError(res, {
