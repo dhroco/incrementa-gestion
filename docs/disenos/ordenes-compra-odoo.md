@@ -140,25 +140,28 @@ Las mismas acciones de la web, sobre el mismo servicio:
   indica y la respuesta de `generar` repite proveedor, monto y producto.
 - Ninguna herramienta toca la conexión ni los parámetros.
 
-## Infra (en el recorte `odoo-conexion`)
+## Infra (la hace el arquitecto, aparte de los recortes)
 
 `ODOO-CLAVE-CIFRADO` (32 bytes aleatorios en base64) en Key Vault de pre-prod y prod, como variable
 `ODOO_CLAVE_CIFRADO` del backend y del MCP (el job del barrido no la necesita). Parámetro nuevo
-`usarClaveOdoo` en `main.bicep` y `containerapps.bicep`, igual que `usarFirme`: **el secreto tiene
-que existir antes de aplicar la infra**. Script `cargar-clave-cifrado-odoo.sh <entorno>` que la genera
-y la guarda sin imprimirla. **Prerrequisito:** el PR de infra del Odoo de prueba (rama
-`david/odoo-preprod`) debe estar fusionado en `preprod` antes de lanzar `odoo-conexion`, porque toca los
-mismos archivos.
+`usarClaveOdoo` en `main.bicep` y `containerapps.bicep`, igual que `usarFirme`: **el secreto tiene que
+existir antes de aplicar la infra**. Script `cargar-clave-cifrado-odoo.sh <entorno>` que la genera y la
+guarda sin imprimirla, y que se niega a sobrescribirla. La corrida de AOD no toca `infra/**`.
 
-## Recortes
+## Quién hace qué (reparto aprobado por David, 14-dic)
 
-En `ordenes-compra-odoo.recortes.yaml`, en este orden (cada uno depende del anterior; el último cierra):
-1. `odoo-conexion`: backend e infra: tabla, cifrado, cliente JSON-2, servicio, endpoints, permiso y clave maestra.
-2. `odoo-conexion-pantalla`: la pantalla «Integración Odoo» (se separó del anterior el 14-dic, a sugerencia de Pedro, para revisar dos diffs más chicos).
-3. `odoo-parametros-oc`: parámetros por empresa y por plantilla, con las listas leídas de Odoo.
-4. `oc-borrador`: previsualizar y generar la OC en borrador (contacto + orden), idempotente.
-5. `oc-confirmar-enviar`: confirmar y enviar, con reintento por paso.
-6. `oc-web-mcp`: pantalla de órdenes de compra y las herramientas del MCP.
+Por **AOD** (implementa otro, reviso yo): donde un error sale caro.
+- `odoo-conexion` (solo backend, con el cifrado), `oc-borrador` (montos, idempotencia) y
+  `oc-confirmar-enviar` (el correo es lo único irreversible hacia afuera). Plan en
+  `ordenes-compra-odoo.recortes.yaml`.
+
+**Directo, por el arquitecto** (un PR a `preprod` cada uno, con suite completa y una revisión de código
+independiente): trabajo mecánico sobre contratos ya definidos. Las especificaciones están en
+`docs/disenos/directos-ordenes-compra-odoo/`.
+- La **infra de la clave maestra**, `odoo-conexion-pantalla`, `odoo-parametros-oc` y `oc-web-mcp`.
+
+Orden real, que controla el arquitecto: `odoo-conexion` (AOD) → infra de la clave → `odoo-conexion-pantalla`
+→ `odoo-parametros-oc` → `oc-borrador` (AOD) → `oc-confirmar-enviar` (AOD) → `oc-web-mcp`.
 
 ## Pruebas y ambientes
 

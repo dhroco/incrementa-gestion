@@ -1,14 +1,15 @@
-# Recorte · odoo-conexion (backend + infra)
+# Recorte · odoo-conexion (backend)
 
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:
 > `docs/disenos/ordenes-compra-odoo.md` (léelo completo: tiene el modelo de datos y lo verificado contra
-> Odoo). Prerrequisito: el PR de infra del Odoo de prueba (#52) ya está fusionado en `preprod`.
+> Odoo). **Este recorte es solo código de aplicación: no toca `infra/**`** (la infra de la clave maestra la
+> hace el arquitecto aparte).
 
 ## 1. Objetivo
 
 Gestión va a crear órdenes de compra en Odoo desde los contratos firmados. Este recorte es el cimiento,
-**solo backend e infra** (la pantalla es el recorte siguiente, `odoo-conexion-pantalla`): la conexión a
+**solo backend** (la pantalla es el recorte siguiente, `odoo-conexion-pantalla`): la conexión a
 Odoo, configurable por API, con la clave de API cifrada.
 
 Al terminar:
@@ -17,8 +18,8 @@ Al terminar:
   **cifrada en PostgreSQL** y **nunca** se devuelve.
 - **«Probar conexión»** llama a Odoo con lo guardado y dice si funciona. **Activar** solo se permite si
   la última prueba salió bien.
-- Existe la **clave maestra de cifrado** `ODOO-CLAVE-CIFRADO`: script para cargarla en Key Vault y
-  variable `ODOO_CLAVE_CIFRADO` para el backend y el MCP, en pre-prod y prod.
+- El cifrado usa la variable de entorno `ODOO_CLAVE_CIFRADO` (la clave maestra). **Cómo llega esa
+  variable al backend y al MCP no es parte de este recorte**: lo resuelve el arquitecto en la infra.
 - Quedan listos, para los recortes siguientes, el **cliente JSON-2 de Odoo** y
   `odooConnectionService.getActiveClient()`.
 
@@ -110,27 +111,6 @@ Al terminar:
   (por ejemplo en `rolesService` y en el frontend) y agrégalo allí también. No asignes el permiso a
   ningún rol: eso lo hace un administrador desde la pantalla de roles.
 
-### Infra (solo estos archivos)
-
-Se permite tocar **únicamente**: `infra/azure/main.bicep`, `infra/azure/modulos/containerapps.bicep`,
-`infra/azure/preprod.bicepparam`, `infra/azure/prod.bicepparam` y el archivo nuevo
-`infra/azure/scripts/cargar-clave-cifrado-odoo.sh`.
-- Parámetro `usarClaveOdoo bool = false` en `main.bicep` y `containerapps.bicep`, con la misma forma y
-  descripción que `usarFirme`: «lee ODOO-CLAVE-CIFRADO de Key Vault (tiene que existir antes de aplicar;
-  scripts/cargar-clave-cifrado-odoo.sh)».
-- En `containerapps.bicep`: cuando `usarClaveOdoo`, `nombresSecretos` suma `ODOO-CLAVE-CIFRADO` y los
-  entornos `envBackend` y `envMcp` suman `{ name: 'ODOO_CLAVE_CIFRADO', secretRef: 'odoo-clave-cifrado' }`.
-  No crees variables nuevas para el job del barrido; si el job comparte `envBackend`, no importa.
-- `preprod.bicepparam` y `prod.bicepparam`: declara `usarClaveOdoo = false` con un comentario («true
-  después de cargar ODOO-CLAVE-CIFRADO con scripts/cargar-clave-cifrado-odoo.sh»). Lo cambia a `true` el
-  arquitecto, después de cargar el secreto.
-- **`cargar-clave-cifrado-odoo.sh <preprod|prod>`**, con el patrón de `cargar-secreto-firme.sh`
-  (suscripción explícita por entorno, `set -euo pipefail`, directorio temporal con permisos 700): genera
-  32 bytes aleatorios en base64 (`openssl rand -base64 32`) **sin mostrarlos nunca**, y los guarda en el
-  Key Vault del entorno como `ODOO-CLAVE-CIFRADO`. **Si el secreto ya existe, se niega y termina con
-  error** (sobrescribirlo dejaría ilegibles las claves ya cifradas); no tiene opción para forzar. Imprime
-  solo «Clave guardada en <vault>».
-
 ## 3. Reglas
 
 | Caso | Resultado |
@@ -155,8 +135,7 @@ Se permite tocar **únicamente**: `infra/azure/main.bicep`, `infra/azure/modulos
 ## 5. Restricciones
 
 - **No toques** `openspec/config.yaml`, `CLAUDE.md`, `.cursor/rules/**`, `docs/**`, `backend/config.js`,
-  `frontend/config.js`, `backend/knexfile.js`, `backend/db/knex.js`, `.github/**`, ni nada de `infra/**`
-  salvo los cinco archivos de la sección 2.
+  `frontend/config.js`, `backend/knexfile.js`, `backend/db/knex.js`, `.github/**` ni nada de `infra/**`.
 - **Las migraciones existentes no se editan**: solo se agrega la nueva. **No la corras** ni
   ejecutes nada que se conecte a la base (la local es la de pre-producción), a Odoo ni a Azure (`az`).
 - Sin dependencias nuevas.

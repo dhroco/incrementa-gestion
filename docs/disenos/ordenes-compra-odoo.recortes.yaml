@@ -4,45 +4,22 @@ diseno: docs/disenos/ordenes-compra-odoo.md
 recortes:
   - id: odoo-conexion
     objetivo: >
-      Backend e infra de la conexión a Odoo: tabla con la clave de API cifrada en PostgreSQL, cliente JSON-2,
-      servicio (guardar, probar, activar), cuatro endpoints, permiso OdooIntegration, y la clave maestra de
-      cifrado ODOO-CLAVE-CIFRADO en Key Vault y como variable del backend y del MCP, en pre-prod y prod.
+      Backend de la conexión a Odoo: tabla con la clave de API cifrada en PostgreSQL, cliente JSON-2,
+      servicio (guardar, probar, activar), cuatro endpoints y el permiso OdooIntegration.
     depende_de: []
     fuera: >
-      La pantalla, parámetros de OC, listas de Odoo, órdenes de compra, herramientas MCP, rotación automática
-      de la clave maestra, aviso por correo del vencimiento de la clave y varias conexiones.
+      La pantalla, la infra de la clave maestra (la hace el arquitecto), parámetros de OC, órdenes de compra,
+      herramientas MCP, rotación automática de la clave y varias conexiones.
     por_que_este_tamano: >
       Una migración, dos módulos pequeños y puros (cifrado y cliente JSON-2), un servicio con cuatro
-      operaciones, cuatro endpoints y cuatro archivos de infra más un script. Sin interfaz: se prueba entero con
-      un Odoo simulado. Se partió de un recorte mayor (14-dic) para revisar un diff más chico y no mezclar las
-      ablaciones de infra con las de la pantalla.
-  - id: odoo-conexion-pantalla
-    objetivo: >
-      La pantalla Administración Global → «Integración Odoo»: configurar la conexión, probarla, activarla o
-      desactivarla, con aviso de vencimiento de la clave y sin mostrar nunca la clave.
-    depende_de: [odoo-conexion]
-    fuera: >
-      Cualquier cambio de servicios o endpoints, los parámetros de OC y todo lo relativo a órdenes de compra.
-    por_que_este_tamano: >
-      Una página, su ítem de menú y una migración de nodos de navegación, sobre una API ya probada.
-  - id: odoo-parametros-oc
-    objetivo: >
-      Que el administrador defina, desde la web, por empresa de Gestión (compañía de Odoo, producto,
-      impuestos por tipo de proveedor, plantilla de correo) y por plantilla de contrato (de qué variable sale
-      el monto, o «no genera OC»), eligiendo de listas leídas desde Odoo.
-    depende_de: [odoo-conexion-pantalla]
-    fuera: >
-      Generar órdenes de compra, el MCP, crear productos o impuestos en Odoo y aprobar por monto.
-    por_que_este_tamano: >
-      Dos tablas, un servicio de lectura de listas de Odoo (cuatro consultas de solo lectura), un servicio
-      de parámetros y una pantalla. Sin llamadas de escritura a Odoo.
+      operaciones y cuatro endpoints. Sin interfaz ni infra: se prueba entero con un Odoo simulado.
   - id: oc-borrador
     objetivo: >
       Que un contrato firmado se pueda previsualizar y convertir en una OC en borrador en Odoo: busca o crea
       el contacto, calcula el monto según la regla de la plantilla, crea la orden, la deja registrada
       (idempotente, con historial y errores por paso) y expone los endpoints para listarlos, previsualizar y
       generar.
-    depende_de: [odoo-parametros-oc]
+    depende_de: [odoo-conexion]
     fuera: >
       Confirmar y enviar, la pantalla de órdenes de compra, el MCP, cancelar, USD y México.
     por_que_este_tamano: >
@@ -59,15 +36,3 @@ recortes:
     por_que_este_tamano: >
       Dos operaciones nuevas del adaptador, dos del servicio y dos endpoints, sobre la misma tabla y el mismo
       patrón de pasos del recorte anterior.
-  - id: oc-web-mcp
-    objetivo: >
-      Que las órdenes de compra se usen desde la web (pantalla «Órdenes de compra» en Gestión de Contratos:
-      contratos firmados con su estado, previsualizar, generar, confirmar, enviar, reintentar, historial y
-      enlace a Odoo) y desde el MCP (siete herramientas, con sus protecciones).
-    depende_de: [oc-confirmar-enviar]
-    fuera: >
-      Cambiar la lógica de los servicios, nuevas reglas de monto, el conector MCP de Odoo de solo lectura y
-      la creación automática de la OC al firmar.
-    por_que_este_tamano: >
-      No agrega reglas: es una pantalla y siete herramientas sobre servicios que ya existen y están
-      probados. Si Pedro lo estima grande, se parte en web y MCP.
