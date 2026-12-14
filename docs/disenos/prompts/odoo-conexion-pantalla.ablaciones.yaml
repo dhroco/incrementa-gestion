@@ -1,0 +1,4 @@
+version: 1
+# Recorte en archivos nuevos (más ítems de menú): las mutaciones del código nuevo las escribe el Revisor por
+# ablación mirando el diff.
+ablaciones: []

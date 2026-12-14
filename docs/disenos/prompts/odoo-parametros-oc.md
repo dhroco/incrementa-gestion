@@ -2,7 +2,7 @@
 
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:
-> `docs/disenos/ordenes-compra-odoo.md`. Base: `odoo-conexion` ya fusionado en `preprod`.
+> `docs/disenos/ordenes-compra-odoo.md`. Base: `odoo-conexion` y `odoo-conexion-pantalla` ya fusionados en `preprod`.
 
 ## 1. Objetivo
 
@@ -160,7 +160,7 @@ base, a Odoo o a Azure.
 
 ## 8. Puntos de atención
 
-- `odoo-conexion` ya dejó el permiso `OdooIntegration` y el cliente: reutilízalos, no los dupliques.
+- `odoo-conexion` ya dejó el permiso `OdooIntegration` y el cliente, y `odoo-conexion-pantalla` la página de la conexión: reutilízalos, no los dupliques.
 - `getSettings` no debe fallar si Odoo está desactivado: las listas de Odoo se cargan por separado, solo
   los nombres ya guardados se muestran.
 - Pruebas del perfil: `cd backend && env -u DATABASE_URL npm test`, `cd frontend && npm test` y

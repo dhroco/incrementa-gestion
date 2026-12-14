@@ -4,27 +4,36 @@ diseno: docs/disenos/ordenes-compra-odoo.md
 recortes:
   - id: odoo-conexion
     objetivo: >
-      Que un administrador configure desde la web la conexión a Odoo (URL, base, usuario técnico, clave de
-      API cifrada en PostgreSQL, vencimiento de la clave), la pruebe con «Probar conexión» y la active o
-      desactive; y que exista la clave maestra de cifrado ODOO-CLAVE-CIFRADO en Key Vault y como variable
-      del backend y del MCP, en pre-prod y prod.
+      Backend e infra de la conexión a Odoo: tabla con la clave de API cifrada en PostgreSQL, cliente JSON-2,
+      servicio (guardar, probar, activar), cuatro endpoints, permiso OdooIntegration, y la clave maestra de
+      cifrado ODOO-CLAVE-CIFRADO en Key Vault y como variable del backend y del MCP, en pre-prod y prod.
     depende_de: []
     prerrequisito: >
-      El PR de infra del Odoo de prueba (rama david/odoo-preprod) fusionado en preprod: toca los mismos
-      archivos de infra.
+      El PR #52 (infra del Odoo de prueba, rama david/odoo-preprod) fusionado en preprod: toca los mismos
+      archivos de infra. Es el único recorte que toca infra/**, y solo cinco archivos.
     fuera: >
-      Parámetros de OC, listas de Odoo, órdenes de compra, herramientas MCP, rotación automática de la
-      clave maestra, aviso por correo del vencimiento de la clave y varias conexiones.
+      La pantalla, parámetros de OC, listas de Odoo, órdenes de compra, herramientas MCP, rotación automática
+      de la clave maestra, aviso por correo del vencimiento de la clave y varias conexiones.
     por_que_este_tamano: >
-      Es el cimiento y el más grande: una migración, dos módulos pequeños y puros (cifrado y cliente JSON-2),
-      un servicio con cuatro operaciones, cuatro endpoints, una pantalla y cuatro archivos de infra. Si Pedro
-      lo estima grande, se parte en backend+infra y pantalla sin cambiar el contenido.
+      Una migración, dos módulos pequeños y puros (cifrado y cliente JSON-2), un servicio con cuatro
+      operaciones, cuatro endpoints y cuatro archivos de infra más un script. Sin interfaz: se prueba entero con
+      un Odoo simulado. Se partió de un recorte mayor (14-dic) para revisar un diff más chico y no mezclar las
+      ablaciones de infra con las de la pantalla.
+  - id: odoo-conexion-pantalla
+    objetivo: >
+      La pantalla Administración Global → «Integración Odoo»: configurar la conexión, probarla, activarla o
+      desactivarla, con aviso de vencimiento de la clave y sin mostrar nunca la clave.
+    depende_de: [odoo-conexion]
+    fuera: >
+      Cualquier cambio de servicios o endpoints, los parámetros de OC y todo lo relativo a órdenes de compra.
+    por_que_este_tamano: >
+      Una página, su ítem de menú y una migración de nodos de navegación, sobre una API ya probada.
   - id: odoo-parametros-oc
     objetivo: >
       Que el administrador defina, desde la web, por empresa de Gestión (compañía de Odoo, producto,
       impuestos por tipo de proveedor, plantilla de correo) y por plantilla de contrato (de qué variable sale
       el monto, o «no genera OC»), eligiendo de listas leídas desde Odoo.
-    depende_de: [odoo-conexion]
+    depende_de: [odoo-conexion-pantalla]
     fuera: >
       Generar órdenes de compra, el MCP, crear productos o impuestos en Odoo y aprobar por monto.
     por_que_este_tamano: >

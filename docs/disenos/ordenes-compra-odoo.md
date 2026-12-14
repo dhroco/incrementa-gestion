@@ -140,24 +140,25 @@ Las mismas acciones de la web, sobre el mismo servicio:
   indica y la respuesta de `generar` repite proveedor, monto y producto.
 - Ninguna herramienta toca la conexión ni los parámetros.
 
-## Infra (en el recorte 1)
+## Infra (en el recorte `odoo-conexion`)
 
 `ODOO-CLAVE-CIFRADO` (32 bytes aleatorios en base64) en Key Vault de pre-prod y prod, como variable
 `ODOO_CLAVE_CIFRADO` del backend y del MCP (el job del barrido no la necesita). Parámetro nuevo
 `usarClaveOdoo` en `main.bicep` y `containerapps.bicep`, igual que `usarFirme`: **el secreto tiene
 que existir antes de aplicar la infra**. Script `cargar-clave-cifrado-odoo.sh <entorno>` que la genera
 y la guarda sin imprimirla. **Prerrequisito:** el PR de infra del Odoo de prueba (rama
-`david/odoo-preprod`) debe estar fusionado en `preprod` antes de lanzar el recorte 1, porque toca los
+`david/odoo-preprod`) debe estar fusionado en `preprod` antes de lanzar `odoo-conexion`, porque toca los
 mismos archivos.
 
 ## Recortes
 
-En `ordenes-compra-odoo.recortes.yaml`, en este orden (cada uno depende del anterior; el 5 cierra):
-1. `odoo-conexion`: tabla, cifrado, cliente JSON-2, probar conexión, permiso, pantalla e infra de la clave.
-2. `odoo-parametros-oc`: parámetros por empresa y por plantilla, con las listas leídas de Odoo.
-3. `oc-borrador`: previsualizar y generar la OC en borrador (contacto + orden), idempotente.
-4. `oc-confirmar-enviar`: confirmar y enviar, con reintento por paso.
-5. `oc-web-mcp`: pantalla de órdenes de compra y las herramientas del MCP.
+En `ordenes-compra-odoo.recortes.yaml`, en este orden (cada uno depende del anterior; el último cierra):
+1. `odoo-conexion`: backend e infra: tabla, cifrado, cliente JSON-2, servicio, endpoints, permiso y clave maestra.
+2. `odoo-conexion-pantalla`: la pantalla «Integración Odoo» (se separó del anterior el 14-dic, a sugerencia de Pedro, para revisar dos diffs más chicos).
+3. `odoo-parametros-oc`: parámetros por empresa y por plantilla, con las listas leídas de Odoo.
+4. `oc-borrador`: previsualizar y generar la OC en borrador (contacto + orden), idempotente.
+5. `oc-confirmar-enviar`: confirmar y enviar, con reintento por paso.
+6. `oc-web-mcp`: pantalla de órdenes de compra y las herramientas del MCP.
 
 ## Pruebas y ambientes
 

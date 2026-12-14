@@ -1,19 +1,20 @@
-# Recorte · odoo-conexion
+# Recorte · odoo-conexion (backend + infra)
 
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:
 > `docs/disenos/ordenes-compra-odoo.md` (léelo completo: tiene el modelo de datos y lo verificado contra
-> Odoo). Prerrequisito: el PR de infra del Odoo de prueba ya está fusionado en `preprod`.
+> Odoo). Prerrequisito: el PR de infra del Odoo de prueba (#52) ya está fusionado en `preprod`.
 
 ## 1. Objetivo
 
-Gestión va a crear órdenes de compra en Odoo desde los contratos firmados. Este recorte es el cimiento:
-la conexión a Odoo, configurable desde la web, con la clave de API cifrada.
+Gestión va a crear órdenes de compra en Odoo desde los contratos firmados. Este recorte es el cimiento,
+**solo backend e infra** (la pantalla es el recorte siguiente, `odoo-conexion-pantalla`): la conexión a
+Odoo, configurable por API, con la clave de API cifrada.
 
 Al terminar:
-- **Un administrador configura la conexión desde la web** (Administración Global → «Integración Odoo»):
-  URL, nombre de la base, usuario técnico, clave de API y fecha de vencimiento de la clave. La clave se
-  guarda **cifrada en PostgreSQL** y **nunca** se devuelve ni se muestra.
+- **Un administrador puede configurar la conexión por la API** (después tendrá su pantalla): URL, nombre
+  de la base, usuario técnico, clave de API y fecha de vencimiento de la clave. La clave se guarda
+  **cifrada en PostgreSQL** y **nunca** se devuelve.
 - **«Probar conexión»** llama a Odoo con lo guardado y dice si funciona. **Activar** solo se permite si
   la última prueba salió bien.
 - Existe la **clave maestra de cifrado** `ODOO-CLAVE-CIFRADO`: script para cargarla en Key Vault y
@@ -23,7 +24,7 @@ Al terminar:
 
 ## 2. Arquitectura
 
-### Migraciones (nuevas; no corras ninguna)
+### Migración (nueva; no la corras)
 
 - `backend/migrations/202612140001_odoo_connection.js`: tabla **`odoo_connection`** (una sola fila):
   `id` uuid PK (mismo patrón de las otras tablas), `singleton boolean not null default true` con
@@ -33,13 +34,6 @@ Al terminar:
   `last_test_ok boolean null`, `last_test_message text null`, `created_at` y `updated_at`
   (`timestamptz not null default now()`), `updated_by uuid null` → `user_profile(id)` `ON DELETE SET NULL`.
   Reversible (`down` borra la tabla). Es una tabla nueva: compatible con el código anterior.
-- `backend/migrations/202612140002_odoo_navigation_nodes.js`: nodos de navegación, **idéntica en forma**
-  a `202605290004_insert_proveedores_navigation_nodes.js` (upsert por `code`, hijo de
-  `NAV_MENU_ADMIN_GLOBAL`, retorna sin hacer nada si no existe el padre): `NAV_ITEM_ADMIN_GLOBAL_ODOO`
-  («Integración Odoo», ruta `/app/admin-global/odoo`, título «Integración Odoo»),
-  `NAV_ACTION_ADMIN_GLOBAL_ODOO_READ` («Ver integración Odoo») y `NAV_ACTION_ADMIN_GLOBAL_ODOO_UPDATE`
-  («Editar integración Odoo»). `sort_order`: el siguiente libre dentro del grupo (mira los de
-  `202604250004_admin_global_submenu_order.js` y la migración de proveedores). `down` borra los tres.
 
 ### Backend
 
@@ -116,23 +110,6 @@ Al terminar:
   (por ejemplo en `rolesService` y en el frontend) y agrégalo allí también. No asignes el permiso a
   ningún rol: eso lo hace un administrador desde la pantalla de roles.
 
-### Frontend
-
-- Página **`frontend/src/pages/OdooConnectionPage.jsx`** en `/app/admin-global/odoo`, con el ítem de menú
-  «Integración Odoo» en `MENU_CONFIG` (grupo `admin_global`, `navCode` `NAV_ITEM_ADMIN_GLOBAL_ODOO`,
-  `check: { action: 'read', subject: 'OdooIntegration' }`) su ruta y el ícono en `sidebarIconography.jsx`, como las demás páginas de
-  administración. Sigue el sistema de diseño de `openspec/config.yaml` (sin MUI como componentes; íconos
-  de `@mui/icons-material` Outlined). Textos en español.
-- Contenido: formulario (URL, base, usuario técnico, clave de API, vencimiento de la clave), con el campo de
-  clave tipo contraseña y, si ya hay una, el texto «Clave configurada; deja el campo vacío para no
-  cambiarla» (nunca el valor). Botones **Guardar**, **Probar conexión** y **Activar / Desactivar**
-  (Activar deshabilitado hasta una prueba correcta). Muestra el resultado de la última prueba (fecha y
-  mensaje) y el estado (Activa / Desactivada). Un aviso destacado si `key_expires_soon`: «La clave de API
-  vence el <fecha>. Genera una nueva en Odoo y actualízala aquí.». Si `encryption_ready` es falso: aviso
-  «Falta configurar la clave de cifrado en el servidor» y el formulario deshabilitado.
-- Los botones de edición solo para quien tenga `update` sobre `OdooIntegration`; quien solo tenga `read`
-  ve todo en modo lectura.
-
 ### Infra (solo estos archivos)
 
 Se permite tocar **únicamente**: `infra/azure/main.bicep`, `infra/azure/modulos/containerapps.bicep`,
@@ -180,7 +157,7 @@ Se permite tocar **únicamente**: `infra/azure/main.bicep`, `infra/azure/modulos
 - **No toques** `openspec/config.yaml`, `CLAUDE.md`, `.cursor/rules/**`, `docs/**`, `backend/config.js`,
   `frontend/config.js`, `backend/knexfile.js`, `backend/db/knex.js`, `.github/**`, ni nada de `infra/**`
   salvo los cinco archivos de la sección 2.
-- **Las migraciones existentes no se editan**: solo se agregan las dos nuevas. **No las corras** ni
+- **Las migraciones existentes no se editan**: solo se agrega la nueva. **No la corras** ni
   ejecutes nada que se conecte a la base (la local es la de pre-producción), a Odoo ni a Azure (`az`).
 - Sin dependencias nuevas.
 - Los mensajes, la documentación y los commits, en español.
@@ -220,13 +197,10 @@ conecta a la base, a Odoo o a Azure).
   demás; el cuerpo de ninguna respuesta contiene `api_key`.
 - **`backend/test/permissionsCatalogOdoo.test.js`**: `OdooIntegration` acepta `read` y `update` y rechaza
   `create`.
-- **`frontend/src/pages/OdooConnectionPage.test.jsx`** (vitest): muestra el estado y la última prueba; el
-  campo de clave nunca trae un valor; «Activar» deshabilitado sin prueba correcta; aviso de vencimiento;
-  aviso y formulario deshabilitado sin `encryption_ready`; con solo `read` los botones no aparecen.
 
 ## 8. Puntos de atención
 
 - El esquema de `odoo_connection` es de **una fila**: `save` hace upsert sobre ella, no inserta otra.
 - La IP del MCP y el backend llegan a `http://ca-odoo-preprod` por la red interna; aquí no se prueba.
-- Pruebas del perfil: `cd backend && env -u DATABASE_URL npm test` y `cd frontend && npm test`, más
-  `cd frontend && npm run lint`. Las tres en verde.
+- Pruebas del perfil: `cd backend && env -u DATABASE_URL npm test`. En verde. El frontend no cambia, salvo
+  que enumere los subjects de permisos: en ese caso agrégalo ahí y corre también `cd frontend && npm test`.
