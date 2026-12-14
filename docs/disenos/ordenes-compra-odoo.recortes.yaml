@@ -13,13 +13,25 @@ recortes:
     por_que_este_tamano: >
       Una migración, dos módulos pequeños y puros (cifrado y cliente JSON-2), un servicio con cuatro
       operaciones y cuatro endpoints. Sin interfaz ni infra: se prueba entero con un Odoo simulado.
+  - id: odoo-parametros-backend
+    objetivo: >
+      API y datos de la parametrización de órdenes de compra: tablas por empresa y por plantilla, listas de
+      compañías, productos, impuestos y plantillas de correo leídas desde Odoo, y reglas de monto por
+      plantilla con sugerencia automática.
+    depende_de: [odoo-conexion]
+    fuera: >
+      La pantalla y el ítem de menú (los hace el arquitecto), generar órdenes de compra, escrituras en Odoo,
+      USD y México.
+    por_que_este_tamano: >
+      Una migración con dos tablas, una función pura, un servicio de lectura contra Odoo, un servicio de
+      parámetros y seis rutas, todo probado con un Odoo simulado y repositorio en memoria. Sin interfaz.
   - id: oc-borrador
     objetivo: >
       Que un contrato firmado se pueda previsualizar y convertir en una OC en borrador en Odoo: busca o crea
       el contacto, calcula el monto según la regla de la plantilla, crea la orden, la deja registrada
       (idempotente, con historial y errores por paso) y expone los endpoints para listarlos, previsualizar y
       generar.
-    depende_de: [odoo-conexion]
+    depende_de: [odoo-parametros-backend]
     fuera: >
       Confirmar y enviar, la pantalla de órdenes de compra, el MCP, cancelar, USD y México.
     por_que_este_tamano: >

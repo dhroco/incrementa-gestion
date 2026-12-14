@@ -1,4 +1,8 @@
-# Recorte · odoo-parametros-oc
+# Recorte · odoo-parametros-oc (SOLO LA PANTALLA; el backend va por AOD)
+
+> **14-dic-2026:** la migración, los servicios, las rutas y las pruebas de backend de este texto pasaron a AOD
+> como `odoo-parametros-backend` (`docs/disenos/prompts/odoo-parametros-backend.md`). Aquí queda para el
+> arquitecto: la página `PurchaseOrderSettingsPage.jsx`, su ítem de menú y la migración de navegación.
 
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:

@@ -3,7 +3,7 @@
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:
 > `docs/disenos/ordenes-compra-odoo.md` (léelo completo: reglas, mapeo y lo verificado contra Odoo).
-> Base: `odoo-parametros-oc` ya fusionado en `preprod`.
+> Base: `odoo-conexion` y `odoo-parametros-backend` ya fusionados en `preprod` (las tablas de parámetros existen).
 
 ## 1. Objetivo
 

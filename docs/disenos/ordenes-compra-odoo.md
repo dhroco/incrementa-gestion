@@ -151,7 +151,8 @@ guarda sin imprimirla, y que se niega a sobrescribirla. La corrida de AOD no toc
 ## Quién hace qué (reparto aprobado por David, 14-dic)
 
 Por **AOD** (implementa otro, reviso yo): donde un error sale caro.
-- `odoo-conexion` (solo backend, con el cifrado), `oc-borrador` (montos, idempotencia) y
+- `odoo-conexion` (solo backend, con el cifrado), `odoo-parametros-backend` (tablas, reglas de monto y
+  listas desde Odoo; añadido el 14-dic para no dejar parada la vía), `oc-borrador` (montos, idempotencia) y
   `oc-confirmar-enviar` (el correo es lo único irreversible hacia afuera). Plan en
   `ordenes-compra-odoo.recortes.yaml`.
 
