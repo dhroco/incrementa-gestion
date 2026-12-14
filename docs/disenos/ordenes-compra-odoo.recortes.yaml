@@ -8,9 +8,6 @@ recortes:
       servicio (guardar, probar, activar), cuatro endpoints, permiso OdooIntegration, y la clave maestra de
       cifrado ODOO-CLAVE-CIFRADO en Key Vault y como variable del backend y del MCP, en pre-prod y prod.
     depende_de: []
-    prerrequisito: >
-      El PR #52 (infra del Odoo de prueba, rama david/odoo-preprod) fusionado en preprod: toca los mismos
-      archivos de infra. Es el único recorte que toca infra/**, y solo cinco archivos.
     fuera: >
       La pantalla, parámetros de OC, listas de Odoo, órdenes de compra, herramientas MCP, rotación automática
       de la clave maestra, aviso por correo del vencimiento de la clave y varias conexiones.
