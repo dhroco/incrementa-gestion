@@ -1,0 +1,11 @@
+version: 1
+# El resto del recorte son archivos nuevos: sus mutaciones las escribe el Revisor mirando el diff.
+# Aquí, el parser de precios existente del que depende el monto: si se vuelve laxo, resolvePayableAmount
+# aceptaría montos mal formados.
+ablaciones:
+  - id: precio-entero-limpio
+    que: parsePriceInput sigue rechazando todo lo que no es un entero limpio; hace falta una prueba de resolvePayableAmount con un monto mal formado
+    archivo: backend/services/documentBuilderService.js
+    buscar: "  if (/^\\d+$/.test(text)) {"
+    reemplazar: "  if (/^\\d+/.test(text)) {"
+    prueba: "cd backend && env -u DATABASE_URL npm test"

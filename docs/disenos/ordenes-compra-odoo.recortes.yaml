@@ -1,0 +1,67 @@
+version: 1
+dominio: ordenes-compra-odoo
+diseno: docs/disenos/ordenes-compra-odoo.md
+recortes:
+  - id: odoo-conexion
+    objetivo: >
+      Que un administrador configure desde la web la conexión a Odoo (URL, base, usuario técnico, clave de
+      API cifrada en PostgreSQL, vencimiento de la clave), la pruebe con «Probar conexión» y la active o
+      desactive; y que exista la clave maestra de cifrado ODOO-CLAVE-CIFRADO en Key Vault y como variable
+      del backend y del MCP, en pre-prod y prod.
+    depende_de: []
+    prerrequisito: >
+      El PR de infra del Odoo de prueba (rama david/odoo-preprod) fusionado en preprod: toca los mismos
+      archivos de infra.
+    fuera: >
+      Parámetros de OC, listas de Odoo, órdenes de compra, herramientas MCP, rotación automática de la
+      clave maestra, aviso por correo del vencimiento de la clave y varias conexiones.
+    por_que_este_tamano: >
+      Es el cimiento y el más grande: una migración, dos módulos pequeños y puros (cifrado y cliente JSON-2),
+      un servicio con cuatro operaciones, cuatro endpoints, una pantalla y cuatro archivos de infra. Si Pedro
+      lo estima grande, se parte en backend+infra y pantalla sin cambiar el contenido.
+  - id: odoo-parametros-oc
+    objetivo: >
+      Que el administrador defina, desde la web, por empresa de Gestión (compañía de Odoo, producto,
+      impuestos por tipo de proveedor, plantilla de correo) y por plantilla de contrato (de qué variable sale
+      el monto, o «no genera OC»), eligiendo de listas leídas desde Odoo.
+    depende_de: [odoo-conexion]
+    fuera: >
+      Generar órdenes de compra, el MCP, crear productos o impuestos en Odoo y aprobar por monto.
+    por_que_este_tamano: >
+      Dos tablas, un servicio de lectura de listas de Odoo (cuatro consultas de solo lectura), un servicio
+      de parámetros y una pantalla. Sin llamadas de escritura a Odoo.
+  - id: oc-borrador
+    objetivo: >
+      Que un contrato firmado se pueda previsualizar y convertir en una OC en borrador en Odoo: busca o crea
+      el contacto, calcula el monto según la regla de la plantilla, crea la orden, la deja registrada
+      (idempotente, con historial y errores por paso) y expone los endpoints para listarlos, previsualizar y
+      generar.
+    depende_de: [odoo-parametros-oc]
+    fuera: >
+      Confirmar y enviar, la pantalla de órdenes de compra, el MCP, cancelar, USD y México.
+    por_que_este_tamano: >
+      El núcleo de reglas: dos tablas, tres funciones puras (monto, RUT, solicitud) y un servicio con su
+      adaptador. Sin interfaz: se prueba entero con un Odoo simulado.
+  - id: oc-confirmar-enviar
+    objetivo: >
+      Que una OC en borrador se confirme y se envíe por correo al proveedor desde Odoo (con el PDF de la OC
+      adjunto), con reintento desde el paso que falló, y que cada paso quede en el historial.
+    depende_de: [oc-borrador]
+    fuera: >
+      Pantalla, MCP, saber si el correo fue entregado (el usuario técnico no lee mail.mail), copias (CC) y
+      anular la OC.
+    por_que_este_tamano: >
+      Dos operaciones nuevas del adaptador, dos del servicio y dos endpoints, sobre la misma tabla y el mismo
+      patrón de pasos del recorte anterior.
+  - id: oc-web-mcp
+    objetivo: >
+      Que las órdenes de compra se usen desde la web (pantalla «Órdenes de compra» en Gestión de Contratos:
+      contratos firmados con su estado, previsualizar, generar, confirmar, enviar, reintentar, historial y
+      enlace a Odoo) y desde el MCP (siete herramientas, con sus protecciones).
+    depende_de: [oc-confirmar-enviar]
+    fuera: >
+      Cambiar la lógica de los servicios, nuevas reglas de monto, el conector MCP de Odoo de solo lectura y
+      la creación automática de la OC al firmar.
+    por_que_este_tamano: >
+      No agrega reglas: es una pantalla y siete herramientas sobre servicios que ya existen y están
+      probados. Si Pedro lo estima grande, se parte en web y MCP.

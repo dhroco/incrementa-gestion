@@ -1,0 +1,5 @@
+version: 1
+# Recorte en archivos nuevos o con cambios acotados: las mutaciones del código nuevo las escribe el
+# Revisor por ablación mirando el diff. No hay texto existente que este recorte deba conservar intacto
+# además de lo que ya cubre la suite.
+ablaciones: []

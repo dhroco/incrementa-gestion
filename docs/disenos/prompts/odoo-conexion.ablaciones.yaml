@@ -1,0 +1,10 @@
+version: 1
+# Recorte casi todo en archivos nuevos: solo hay una línea existente que importa y no debe cambiar.
+# Las mutaciones del código nuevo las escribe el Revisor por ablación mirando el diff.
+ablaciones:
+  - id: catalogo-permisos-contract-sign
+    que: el catálogo de permisos existente sigue aceptando firmar contratos al agregar OdooIntegration
+    archivo: backend/config/permissionsCatalog.js
+    buscar: "  Contract: ['read', 'sign'],"
+    reemplazar: "  Contract: ['read'],"
+    prueba: "cd backend && env -u DATABASE_URL npm test"
