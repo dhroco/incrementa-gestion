@@ -1,0 +1,113 @@
+version: 1
+ablaciones:
+  - id: validacion-id-odoo-empresa
+    gravedad: grave
+    que: saveCompanySetting valida que odoo_company_id sea entero positivo antes de llamar a lookup
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "    if (!isPositiveInt(body.odoo_company_id)) return IDS_INVALID"
+    reemplazar: "    if (false) return IDS_INVALID"
+    prueba: "cd backend && npm test -- --test-name-pattern='ids inválidos'"
+
+  - id: restriccion-chile-clp
+    gravedad: grave
+    que: saveTemplateRule rechaza amount_source distinto de none en plantillas que no sean Chile/CLP
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "    const chileClp = template.country_code === 'CL' && template.currency_code === 'CLP'\n    if (!chileClp && body.amount_source !== 'none') {"
+    reemplazar: "    const chileClp = template.country_code === 'CL' && template.currency_code === 'CLP'\n    if (false && body.amount_source !== 'none') {"
+    prueba: "cd backend && npm test -- --test-name-pattern='México o USD solo admiten'"
+
+  - id: nombres-de-odoo-no-del-cliente
+    gravedad: grave
+    que: saveCompanySetting guarda los nombres que devuelve lookup (Odoo), no los del body del cliente
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "      odoo_company_name: names.company.name,"
+    reemplazar: "      odoo_company_name: body.odoo_company_name,"
+    prueba: "cd backend && npm test -- --test-name-pattern='guarda el nombre de Odoo'"
+
+  - id: nombres-producto-de-odoo
+    gravedad: grave
+    que: saveTemplateRule guarda el nombre del producto que devuelve lookup (Odoo), no el del cliente
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "      productName = verified.data.product.name"
+    reemplazar: "      productName = body.product_name"
+    prueba: "cd backend && npm test -- --test-name-pattern='el producto de la plantilla guarda el nombre'"
+
+  - id: origen-monto-valido
+    gravedad: grave
+    que: saveTemplateRule rechaza amount_source que no sea uno de los tres valores válidos
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "    if (!AMOUNT_SOURCES.has(body.amount_source)) {"
+    reemplazar: "    if (false) {"
+    prueba: "cd backend && npm test -- --test-name-pattern='los tres orígenes se guardan y un cuarto'"
+
+  - id: verificacion-referencias-antes-de-guardar
+    gravedad: grave
+    que: saveCompanySetting no guarda si lookup.verifyReferences devuelve error
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "    if (mail.value != null) args.mailTemplateId = mail.value\n\n    const verified = await lookup.verifyReferences(args)\n    if (!verified.ok) return verified"
+    reemplazar: "    if (mail.value != null) args.mailTemplateId = mail.value\n\n    const verified = await lookup.verifyReferences(args)\n    if (false) return verified"
+    prueba: "cd backend && npm test -- --test-name-pattern='con la integración desactivada no se guarda'"
+
+  - id: validacion-company-id-positivo-antes-de-odoo
+    gravedad: grave
+    que: listProducts rechaza odooCompanyId inválido antes de llamar a getClient
+    archivo: backend/services/odooLookupService.js
+    buscar: "    if (companyId == null) return Promise.resolve(COMPANY_REQUIRED)\n    const domain = ["
+    reemplazar: "    if (false) return Promise.resolve(COMPANY_REQUIRED)\n    const domain = ["
+    prueba: "cd backend && npm test -- --test-name-pattern='odooCompanyId inválido no llama a getClient'"
+
+  - id: dominio-productos-incluye-compartidos
+    gravedad: grave
+    que: listProducts usa el dominio con ['company_id', 'in', [false, companyId]] para incluir productos compartidos
+    archivo: backend/services/odooLookupService.js
+    buscar: "    const domain = [\n      ['purchase_ok', '=', true],\n      ['type', '=', 'service'],\n      ['company_id', 'in', [false, companyId]]\n    ]"
+    reemplazar: "    const domain = [\n      ['purchase_ok', '=', true],\n      ['type', '=', 'service'],\n      ['company_id', '=', companyId]\n    ]"
+    prueba: "cd backend && npm test -- --test-name-pattern='listProducts usa el domain'"
+
+  - id: traduccion-odoo-not-active-409
+    gravedad: grave
+    que: translateOdooError devuelve status 409 para ODOO_NOT_ACTIVE y 502 para otros errores
+    archivo: backend/utils/odooErrors.js
+    buscar: "function translateOdooError(err) {\n  if (!(err instanceof OdooError)) return null\n  if (err.code === 'ODOO_NOT_ACTIVE') {\n    return { ok: false, status: 409, code: 'ODOO_NOT_ACTIVE', message: err.message }\n  }\n  return { ok: false, status: 502, code: err.code, message: err.message }\n}"
+    reemplazar: "function translateOdooError(err) {\n  if (!(err instanceof OdooError)) return null\n  if (err.code === 'ODOO_NOT_ACTIVE') {\n    return { ok: false, status: 502, code: 'ODOO_NOT_ACTIVE', message: err.message }\n  }\n  return { ok: false, status: 502, code: err.code, message: err.message }\n}"
+    prueba: "cd backend && npm test -- --test-name-pattern='ODOO_NOT_ACTIVE es 409'"
+
+  - id: deduplicacion-impuestos
+    gravedad: grave
+    que: saveCompanySetting deduplica los ids de impuestos de ambas listas (natural y empresa) antes de verificar; la prueba nueva verifica que lookup.verifyReferences recibe la lista deduplica
+    archivo: backend/services/purchaseOrderSettingsService.js
+    buscar: "    const taxIds = uniqueIds([...natural.value, ...empresa.value])"
+    reemplazar: "    const taxIds = [...natural.value, ...empresa.value]"
+    prueba: "cd backend && npm test -- --test-name-pattern='deduplica impuestos repetidos'"
+
+  - id: migracion-orden-down
+    gravedad: grave
+    que: la migración down borra purchase_order_template_rule antes de purchase_order_company_setting
+    archivo: backend/migrations/202612150001_purchase_order_settings.js
+    buscar: "exports.down = async function down(knex) {\n  await knex.schema.dropTableIfExists('purchase_order_template_rule')\n  await knex.schema.dropTableIfExists('purchase_order_company_setting')\n}"
+    reemplazar: "exports.down = async function down(knex) {\n  await knex.schema.dropTableIfExists('purchase_order_company_setting')\n  await knex.schema.dropTableIfExists('purchase_order_template_rule')\n}"
+    prueba: "cd backend && npm test -- --test-name-pattern='New reversible tables only'"
+
+  - id: preserve-created-at-en-upsert
+    gravedad: grave
+    que: upsertCompanySetting conserva created_at fuera del merge en el segundo guardado; la prueba nueva verifica que merge no tiene created_at
+    archivo: backend/services/purchaseOrderSettingsRepository.js
+    buscar: "    const updateRow = { ...insertRow }\n    delete updateRow.created_at\n    delete updateRow.company_id"
+    reemplazar: "    const updateRow = { ...insertRow }\n    delete updateRow.company_id"
+    prueba: "cd backend && npm test -- --test-name-pattern='los impuestos se escriben como JSON'"
+
+  - id: json-stringify-taxes-natural
+    gravedad: grave
+    que: upsertCompanySetting escribe tax_ids_natural con JSON.stringify para guardar en la columna jsonb
+    archivo: backend/services/purchaseOrderSettingsRepository.js
+    buscar: "      tax_ids_natural: JSON.stringify(row.tax_ids_natural ?? []),"
+    reemplazar: "      tax_ids_natural: row.tax_ids_natural ?? [],"
+    prueba: "cd backend && npm test -- --test-name-pattern='los impuestos se escriben como JSON'"
+
+  - id: json-stringify-taxes-empresa
+    gravedad: grave
+    que: upsertCompanySetting escribe tax_ids_empresa con JSON.stringify para guardar en la columna jsonb
+    archivo: backend/services/purchaseOrderSettingsRepository.js
+    buscar: "      tax_ids_empresa: JSON.stringify(row.tax_ids_empresa ?? []),"
+    reemplazar: "      tax_ids_empresa: row.tax_ids_empresa ?? [],"
+    prueba: "cd backend && npm test -- --test-name-pattern='los impuestos se escriben como JSON'"
