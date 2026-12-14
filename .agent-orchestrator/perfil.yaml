@@ -12,7 +12,40 @@ pruebas:
 # CI/CD, infraestructura, conexión a la base, configuración por entorno y gobierno del proyecto.
 solo_lectura:
   - .github/workflows/**
-  - infra/**
+  # TEMPORAL (recorte odoo-conexion): solo quedan libres 5 archivos de infra; el resto sigue de solo lectura. Se revierte antes de odoo-conexion-pantalla.
+  - infra/README.md
+  - infra/azure/modulos/correo.bicep
+  - infra/azure/modulos/identidades.bicep
+  - infra/azure/modulos/keyvault.bicep
+  - infra/azure/modulos/logs.bicep
+  - infra/azure/modulos/odoo.bicep
+  - infra/azure/modulos/postgres.bicep
+  - infra/azure/modulos/red.bicep
+  - infra/azure/modulos/registro.bicep
+  - infra/azure/modulos/staticwebapp.bicep
+  - infra/azure/modulos/storage.bicep
+  - infra/azure/scripts/agregar-redireccion-login.sh
+  - infra/azure/scripts/borrar-plantillas-prod.sh
+  - infra/azure/scripts/cargar-secreto-bd.sh
+  - infra/azure/scripts/cargar-secreto-firme.sh
+  - infra/azure/scripts/copiar-archivos-gcs-azure.sh
+  - infra/azure/scripts/copiar-datos-base-a-prod.sh
+  - infra/azure/scripts/crear-credenciales-pg.sh
+  - infra/azure/scripts/crear-secreto-mcp.sh
+  - infra/azure/scripts/environment-github-prod.sh
+  - infra/azure/scripts/exponer-api-login.sh
+  - infra/azure/scripts/firewall-mi-ip.sh
+  - infra/azure/scripts/guardar-clave-odoo.sh
+  - infra/azure/scripts/identidades-github.sh
+  - infra/azure/scripts/inventario-bd.sh
+  - infra/azure/scripts/permiso-graph-backend.sh
+  - infra/azure/scripts/precios-azure.py
+  - infra/azure/scripts/preparar-odoo.sh
+  - infra/azure/scripts/respaldo-bd-gcp.sh
+  - infra/azure/scripts/restaurar-bd-azure.sh
+  - infra/azure/scripts/url-conector-mcp.sh
+  - infra/azure/scripts/usuarios-iniciales-prod.sh
+  - infra/azure/scripts/verificar-rutas-azure.sh
   - backend/knexfile.js
   - backend/db/knex.js
   - backend/config.js
