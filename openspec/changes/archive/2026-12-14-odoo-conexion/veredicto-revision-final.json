@@ -1,0 +1,30 @@
+{
+  "color": "amarillo",
+  "resumen": "Pruebas del nodo (backend, frontend, lint) pasaron con este código, openspec validate es válido y los 4 puntos del último hallazgo de cierre están implementados y con pruebas. Toca migración y catálogo de permisos, y quedan ablaciones en borde y sin aplicar para que las mire un humano.",
+  "hallazgos": [
+    {
+      "gravedad": "media",
+      "donde": "backend/migrations/202612140001_odoo_connection.js, backend/config/permissionsCatalog.js",
+      "que": "El cambio agrega una tabla nueva y el subject de permisos OdooIntegration (read/update) sin asignarlo a ningún rol; esquema y permisos exigen revisión humana.",
+      "como_arreglar": "El humano y el Arquitecto confirman la migración (reversible, compatible con el código anterior) y el catálogo antes de cerrar; la migración la aplica el arquitecto."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "ablaciones.md · ablaciones-revisor/asymd-timezone",
+      "que": "Ablación ✗ (borde): asYmd en odooConnectionService.js puede cambiar a hora local/UTC sin que ninguna prueba falle. El hallazgo de cierre pidió explícitamente no pasar a UTC (el repo entrega DATE como medianoche local).",
+      "como_arreglar": "Decidir en «confirmar cierre» si se devuelve a reparar con una prueba que fije el día calendario local, o se acepta el borde."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "ablaciones.md · odoo-conexion.ablaciones/catalogo-permisos-contract-sign",
+      "que": "Ablación ! (prueba-mal-elegida): la prueba elegida no la caza, aunque la compuerta completa sí. Marcada para que la mire un humano; el hallazgo de cierre indicó no repararla.",
+      "como_arreglar": "Un humano confirma que basta con la compuerta completa para esa ablación."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "ablaciones.md · ablaciones-revisor/api-key-no-encrypt",
+      "que": "Ablación ! (no-aplica): el texto de «buscar» ya no aparece en odooConnectionService.js (el código cambió en la reparación), así que la ablación no se pudo aplicar.",
+      "como_arreglar": "Actualizar el texto de «buscar» en ablaciones-revisor.yaml al código actual si se quiere medir esa ablación."
+    }
+  ]
+}

@@ -44,6 +44,11 @@ const { createContractSigningController } = require('./controllers/contractSigni
 const { createFirmeSigningController } = require('./controllers/firmeSigningController')
 const emailService = require('./services/emailService')
 const { createLegalRepSignatureService } = require('./services/legalRepSignatureService')
+const { createOdooConnectionController } = require('./controllers/odooConnectionController')
+const { createOdooConnectionService } = require('./services/odooConnectionService')
+const { createOdooConnectionRepository } = require('./services/odooConnectionRepository')
+const { createSecretBox } = require('./lib/secretBox')
+const { createOdooClient } = require('./lib/odooClient')
 
 function createApp({
   corsOrigin = config.CORS_ORIGIN,
@@ -65,6 +70,7 @@ function createApp({
   contractSigningService: contractSigningServiceInjected = null,
   firmeSigningService: firmeSigningServiceInjected = null,
   legalRepSignatureService: legalRepSignatureServiceInjected = null,
+  odooConnectionService: odooConnectionServiceInjected = null,
   emailService: emailServiceInjected = emailService,
   storageService: storageServiceInjected = storageService,
   meController: meControllerInjected = null
@@ -414,6 +420,40 @@ function createApp({
   app.post('/api/standard-templates', authorize('create', 'Template'), standardTemplatesController.postCreate)
   app.get('/api/standard-templates/:id', authorize('read', 'Template'), standardTemplatesController.getById)
   app.put('/api/standard-templates/:id', authorize('update', 'Template'), standardTemplatesController.putUpdate)
+
+  const odooConnectionService =
+    odooConnectionServiceInjected ??
+    createOdooConnectionService({
+      repo: createOdooConnectionRepository({ db }),
+      secretBox: createSecretBox(),
+      createClient: createOdooClient,
+      environment: config.ENVIRONMENT
+    })
+  const odooConnectionController = createOdooConnectionController({
+    service: odooConnectionService,
+    getUserProfileIdByUserId: userProfileIdResolver
+  })
+
+  app.get(
+    '/api/admin/odoo/connection',
+    authorize('read', 'OdooIntegration'),
+    odooConnectionController.getConnection
+  )
+  app.put(
+    '/api/admin/odoo/connection',
+    authorize('update', 'OdooIntegration'),
+    odooConnectionController.putConnection
+  )
+  app.post(
+    '/api/admin/odoo/connection/test',
+    authorize('update', 'OdooIntegration'),
+    odooConnectionController.postTest
+  )
+  app.put(
+    '/api/admin/odoo/connection/active',
+    authorize('update', 'OdooIntegration'),
+    odooConnectionController.putActive
+  )
 
   // Último middleware: cualquier error no controlado responde JSON genérico. Nunca devuelve
   // el stack ni el mensaje interno (por ejemplo, el de un error de la base); el detalle
