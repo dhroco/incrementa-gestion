@@ -31,3 +31,8 @@ param imagenBackend = ''
 // (scripts/cargar-secreto-firme.sh); con true crea además el job del barrido (caj-incrementa-barrido).
 param usarFirme = false
 param firmeApiUrl = 'https://staging.api.documentos.firme.cl'
+
+// Odoo 19 de prueba (proyecto órdenes de compra). Antes de pasar a true: scripts/preparar-odoo.sh.
+// odooIpPermitidas: tu IP pública con /32 (curl ifconfig.me). Si cambia, editar aquí y volver a aplicar.
+param incluirOdoo = true
+param odooIpPermitidas = ['186.107.24.153/32']

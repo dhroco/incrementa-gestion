@@ -113,3 +113,4 @@ infra/route53-changes.json
 
 # Datos de base de datos
 postgresql-credenciales*.txt
+tempo/
