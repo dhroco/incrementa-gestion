@@ -99,7 +99,7 @@ export function OdooConnectionPage() {
     form.database_name !== saved.database_name ||
     form.login !== saved.login ||
     form.api_key_expires_at !== saved.api_key_expires_at ||
-    form.api_key !== ''
+    form.api_key.trim() !== ''
   const formDisabled = !canUpdate || view.encryption_ready === false
   const canTest = canUpdate && view.configured && !dirty && !busy
   const canActivate = canUpdate && view.last_test_ok === true && !dirty && !busy
@@ -132,7 +132,7 @@ export function OdooConnectionPage() {
       login: form.login,
       api_key_expires_at: form.api_key_expires_at || null
     }
-    if (form.api_key.trim() !== '') payload.api_key = form.api_key
+    if (form.api_key.trim() !== '') payload.api_key = form.api_key.trim()
     run('save', () => saveOdooConnection(payload, {}), 'Conexión guardada. Pruébala antes de activarla.')
   }
 

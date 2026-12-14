@@ -230,6 +230,19 @@ describe('OdooConnectionPage', () => {
     page.unmount()
   })
 
+  it('una clave de solo espacios no cuenta como cambio y la clave se envía recortada', async () => {
+    saveOdooConnection.mockResolvedValue({ ok: true, data: view() })
+    const page = await renderPage({ rules: UPDATE, data: view() })
+    const key = page.el.querySelector('input[type="password"]')
+    await act(async () => setInput(key, '   '))
+    expect(button(page.el, 'Guardar').disabled).toBe(true)
+    await act(async () => setInput(key, '  clave-con-espacios\n'))
+    expect(button(page.el, 'Guardar').disabled).toBe(false)
+    await click(page.el, 'Guardar')
+    expect(saveOdooConnection.mock.calls[0][0].api_key).toBe('clave-con-espacios')
+    page.unmount()
+  })
+
   it('con cambios sin guardar no se puede probar ni activar', async () => {
     const page = await renderPage({ rules: UPDATE, data: view() })
     const url = [...page.el.querySelectorAll('input[type="text"]')].find(
