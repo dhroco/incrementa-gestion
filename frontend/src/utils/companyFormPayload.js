@@ -1,13 +1,15 @@
 import { parseOptionalRut, parseRut } from './rut'
+import { emailListToStored } from './emailList'
 
 function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim().length > 0
 }
 
-/** Headquarters email: empty is valid. */
+/** Headquarters email: empty is valid. Several addresses separated by comma or semicolon are valid (each one must be). */
 export function isValidEmailField(v) {
   if (!isNonEmptyString(v)) return true
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
+  const parts = v.split(/[,;\s]+/).filter((part) => part.trim().length > 0)
+  return parts.every((part) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part.trim()))
 }
 
 /**
@@ -68,7 +70,7 @@ export function buildCompanyMutationPayload(p) {
     commune: p.commune.trim() || null,
     city: p.city.trim() || null,
     region: p.region.trim() || null,
-    email: p.email.trim() || null,
+    email: emailListToStored(p.email) || null,
     phone: p.phone.trim() || null,
     name_legal_representative_1: p.nameLegal1.trim() || null,
     rut_legal_representative_1: p.rutLegal1.trim() || null,

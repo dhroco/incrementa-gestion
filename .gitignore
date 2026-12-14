@@ -54,6 +54,9 @@ set-env-local.sh
 # Local credentials (never commit)
 backend/secrets/
 
+# Tokens y claves locales (p. ej. el token de Firme de producción): nunca se suben
+_credentials/
+
 # Build outputs
 dist/
 build/
@@ -110,3 +113,4 @@ infra/route53-changes.json
 
 # Datos de base de datos
 postgresql-credenciales*.txt
+tempo/

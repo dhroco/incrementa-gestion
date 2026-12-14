@@ -7,15 +7,22 @@ const { createFirmeClient, isFirmeConfigured, FirmeClientError } = require('../l
 const { verifySnsMessage, isSnsHttpsUrl } = require('../lib/snsVerify')
 const { parseRut } = require('../utils/rut')
 const { yearMonthInSantiago } = require('./documentBuilderService')
+const { buildSignedAttachmentName } = require('../utils/signedAttachmentName')
+const { pickDueAlerts, expiryInstant } = require('../utils/firmeExpiryAlerts')
 const { buildSignedGcsPath, sanitizeFilePart, sha256Hex } = require('./contractSigningService')
 const { createFirmeStampService } = require('./firmeStampService')
 
 const MATERNAL_PLACEHOLDER = '.'
 const HUNG_MS = 10 * 60 * 1000
 const LINK_TTL_MS = 10 * 24 * 60 * 60 * 1000
+const LINK_VALID_DAYS = 10
 const SWEEP_STALE_MS = 10 * 60 * 1000
 const SCREEN_STALE_MS = 60 * 1000
 const ACTIVE = new Set(['sending', 'pending_signature'])
+// «Vencido» es solo nuestra marca (Firme no vence el documento): el firmante puede pedir un enlace
+// nuevo y firmar después de los 10 días, así que esos intentos se siguen revisando.
+const EXPIRED_SWEEP_STALE_MS = 60 * 60 * 1000
+const EXPIRED_SWEEP_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 const LATER = new Set(['PENDING_SIGNATURE', 'SIGNED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'REFUNDED', 'EXPIRED'])
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
@@ -628,7 +635,8 @@ function createFirmeSigningService({
       companyId: draft.company_id,
       supplierId: draft.supplier_id,
       templateCode: template?.code,
-      docId: attempt.document_id
+      docId: attempt.document_id,
+      date: clock()
     })
     await putImmutable(signed, gcsPath, 'application/pdf')
     const verifiedAt = verificationInstant(remote, clock())
@@ -672,7 +680,11 @@ function createFirmeSigningService({
         proveedorNombre,
         templateName: template?.name,
         signed,
-        fileName
+        fileName: buildSignedAttachmentName({
+          productName: draft.contract_overrides?.client_product_campaign,
+          supplierName: proveedorNombre,
+          signedAt: remote?.signedOn ? new Date(remote.signedOn) : verifiedAt
+        })
       }
     }
   }
@@ -758,8 +770,17 @@ function createFirmeSigningService({
   }
 
   async function refresh(signingId, options = {}) {
-    const current = await db('firme_signing').where({ id: signingId }).first()
+    let current = await db('firme_signing').where({ id: signingId }).first()
     if (!current) return fail(404, 'NOT_FOUND', 'Intento de firma no encontrado.')
+    if (current.status === 'expired' && options.reviewExpired) {
+      // Se reabre para consultarle a Firme: si ya se firmó se registra; si sigue pendiente,
+      // applyRemote lo vuelve a marcar vencido (el plazo no cambia).
+      await db('firme_signing').where({ id: signingId, status: 'expired' }).update({
+        status: 'pending_signature',
+        updated_at: clock()
+      })
+      current = await db('firme_signing').where({ id: signingId }).first()
+    }
     if (current.status !== 'pending_signature') {
       return { ok: true, data: { id: current.id, status: current.status, draft_document_id: current.draft_document_id } }
     }
@@ -872,7 +893,7 @@ function createFirmeSigningService({
   async function refreshForDraft(draftDocumentId) {
     const attempt = await latestAttempt(draftDocumentId)
     if (!attempt) return fail(404, 'NOT_FOUND', 'No hay un envío a firma para este contrato.')
-    return refresh(attempt.id)
+    return refresh(attempt.id, { reviewExpired: true })
   }
 
   async function resendLink(signingId) {
@@ -892,14 +913,29 @@ function createFirmeSigningService({
       return fail(firmeStatusFor(err), err.code || 'FIRME_API_ERROR', err.message || 'No se pudo reenviar el enlace.')
     }
 
-    if (attempt.status === 'expired') {
-      await db('firme_signing').where({ id: attempt.id }).update({
+    // Firme reinicia los 10 días con cada reenvío: se reinicia también nuestro reloj (aunque el intento
+    // siguiera pendiente) y se borran los avisos de vencimiento ya enviados, para que la nueva ventana
+    // vuelva a avisar a 48 h y a 24 h.
+    const renewedAt = clock()
+    await db('firme_signing').where({ id: attempt.id }).update({
+      status: 'pending_signature',
+      link_renewed_at: renewedAt,
+      expiry_alert_48_sent_at: null,
+      expiry_alert_24_sent_at: null,
+      updated_at: renewedAt
+    })
+    return {
+      ok: true,
+      data: {
+        id: attempt.id,
         status: 'pending_signature',
-        link_renewed_at: clock(),
-        updated_at: clock()
-      })
+        signee_email: attempt.signee_email,
+        link_renewed_at: renewedAt.toISOString(),
+        // Cada reenvío reinicia los 10 días: se informa la nueva fecha a quien reenvía.
+        expires_at: new Date(renewedAt.getTime() + LINK_TTL_MS).toISOString(),
+        valid_days: LINK_VALID_DAYS
+      }
     }
-    return { ok: true, data: { id: attempt.id, status: attempt.status === 'expired' ? 'pending_signature' : attempt.status } }
   }
 
   async function resendLinkForDraft(draftDocumentId) {
@@ -928,6 +964,7 @@ function createFirmeSigningService({
         last_error_message: latest.last_error_message ?? null,
         rejection_reason: latest.rejection_reason ?? null,
         approved_at: latest.approved_at,
+        link_expires_at: expiryInstant(latest, LINK_TTL_MS).toISOString(),
         attempt: latest.attempt
       })
     }
@@ -957,8 +994,79 @@ function createFirmeSigningService({
     return body
   }
 
+  function santiagoText(date) {
+    return new Intl.DateTimeFormat('es-CL', {
+      timeZone: 'America/Santiago',
+      dateStyle: 'long',
+      timeStyle: 'short'
+    }).format(date)
+  }
+
+  /**
+   * Avisa por correo a la empresa de los contratos cuyo enlace de firma vence en ≤48 h y ≤24 h. Un
+   * correo por empresa y tipo de aviso; solo se marca como enviado si el correo se aceptó, así que si
+   * falta la configuración o el destinatario, se reintenta en el próximo barrido.
+   */
+  async function sendExpiryAlerts() {
+    const out = { avisos: 0, contratos: 0 }
+    if (typeof emailService.sendExpiryAlertEmail !== 'function') return out
+    const pending = await rows(db, 'firme_signing', { status: 'pending_signature' })
+    const due = pickDueAlerts(pending, clock(), LINK_TTL_MS)
+    if (due.length === 0) return out
+
+    const groups = new Map()
+    for (const item of due) {
+      const draft = await db('draft_document').where({ id: item.attempt.draft_document_id }).first()
+      if (!draft) continue
+      const key = `${draft.company_id}|${item.hours}`
+      if (!groups.has(key)) groups.set(key, { companyId: draft.company_id, hours: item.hours, entries: [] })
+      const template = draft.template_id ? await db('template').where({ id: draft.template_id }).first() : null
+      groups.get(key).entries.push({
+        attempt: item.attempt,
+        mark: item.mark,
+        view: {
+          signeeName: [item.attempt.signee_first_name, item.attempt.signee_last_name].filter(Boolean).join(' '),
+          templateName: template?.name || 'Contrato',
+          productName: draft.contract_overrides?.client_product_campaign || '',
+          expiresAtText: santiagoText(item.expiresAt)
+        }
+      })
+    }
+
+    for (const group of groups.values()) {
+      const company = await db('company').where({ id: group.companyId }).first()
+      if (!company?.email) {
+        logError('aviso de vencimiento omitido: la empresa no tiene correo')
+        continue
+      }
+      try {
+        const result = await emailService.sendExpiryAlertEmail({
+          to: company.email,
+          hours: group.hours,
+          items: group.entries.map((entry) => entry.view)
+        })
+        if (!result || result.ok !== true || result.skipped) {
+          logError('aviso de vencimiento omitido')
+          continue
+        }
+      } catch (err) {
+        logError(`falló el aviso de vencimiento (${err.code || 'ERROR'})`)
+        continue
+      }
+      const sentAt = clock()
+      for (const entry of group.entries) {
+        const patch = {}
+        for (const column of entry.mark) patch[column] = sentAt
+        await db('firme_signing').where({ id: entry.attempt.id }).update(patch)
+      }
+      out.avisos += 1
+      out.contratos += group.entries.length
+    }
+    return out
+  }
+
   async function sweepPending() {
-    const summary = { revisados: 0, finalizados: 0, rechazados: 0, vencidos: 0, saltados: 0, errores: 0 }
+    const summary = { revisados: 0, finalizados: 0, rechazados: 0, vencidos: 0, saltados: 0, errores: 0, rescatados: 0, avisos: 0 }
     const current = clock()
     const sending = await rows(db, 'firme_signing', { status: 'sending' })
     for (const row of sending.filter((item) => isHung(item, current))) {
@@ -997,6 +1105,34 @@ function createFirmeSigningService({
         summary.errores += 1
       }
     }
+    const expired = await rows(db, 'firme_signing', { status: 'expired' })
+    const staleExpired = expired
+      .filter((row) => {
+        if (current.getTime() - new Date(row.approved_at).getTime() > EXPIRED_SWEEP_MAX_AGE_MS) return false
+        if (!row.last_checked_at) return true
+        return current.getTime() - new Date(row.last_checked_at).getTime() > EXPIRED_SWEEP_STALE_MS
+      })
+      .slice(0, 20)
+    for (const row of staleExpired) {
+      try {
+        const result = await refresh(row.id, { reviewExpired: true })
+        if (result.skipped || result.networkError || result.ok === false) continue
+        if (result.data?.status === 'signed') {
+          summary.finalizados += 1
+          summary.rescatados += 1
+        } else if (result.data?.status === 'rejected') summary.rechazados += 1
+      } catch (err) {
+        logError(`barrido de vencidos (${err.code || 'ERROR'})`)
+        summary.errores += 1
+      }
+    }
+    try {
+      const alerts = await sendExpiryAlerts()
+      summary.avisos = alerts.avisos
+    } catch (err) {
+      logError(`avisos de vencimiento (${err.code || 'ERROR'})`)
+      summary.errores += 1
+    }
     return summary
   }
 
@@ -1009,7 +1145,10 @@ function createFirmeSigningService({
   async function matchPendingCode(code) {
     if (!code) return null
     const pending = await rows(db, 'firme_signing', { status: 'pending_signature' })
-    return pending.find((row) => row.firme_document_code === code) || null
+    const found = pending.find((row) => row.firme_document_code === code)
+    if (found) return found
+    const expired = await rows(db, 'firme_signing', { status: 'expired' })
+    return expired.find((row) => row.firme_document_code === code) || null
   }
 
   async function insertWebhookEvent(row) {
@@ -1086,7 +1225,7 @@ function createFirmeSigningService({
           logError('SubscribeURL ignorada')
         }
       } else if (message.Type === 'Notification' && attempt) {
-        await refresh(attempt.id)
+        await refresh(attempt.id, { reviewExpired: true })
       }
     } catch (err) {
       logError(`webhook no procesado (${err.code || 'ERROR'})`)
@@ -1104,7 +1243,8 @@ function createFirmeSigningService({
     handleWebhook,
     resendLink,
     resendLinkForDraft,
-    sweepPending
+    sweepPending,
+    sendExpiryAlerts
   }
 }
 

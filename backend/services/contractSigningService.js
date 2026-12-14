@@ -4,6 +4,7 @@ const { db: defaultDb } = require('../db/knex')
 const { storageService: defaultStorageService } = require('./storageService')
 const emailServiceDefault = require('./emailService')
 const { yearMonthInSantiago } = require('./documentBuilderService')
+const { buildSignedAttachmentName } = require('../utils/signedAttachmentName')
 const { buildPdfBytesFromTipTapWithReactPdf } = require('./documentBuilderTipTapReactPdf')
 
 function sanitizeFilePart(s) {
@@ -87,8 +88,9 @@ function signeeSuggestion(row) {
   }
 }
 
-function buildSignedGcsPath({ companyId, supplierId, templateCode, docId }) {
-  const { year, month } = yearMonthInSantiago()
+function buildSignedGcsPath({ companyId, supplierId, templateCode, docId, date = new Date() }) {
+  // `date` permite inyectar el reloj (Firme usa el del servicio); por defecto, la fecha real.
+  const { year, month } = yearMonthInSantiago(date)
   const codePart = sanitizeFilePart(templateCode || 'template')
   return `contratos-firmados/${companyId}/${supplierId}/${codePart}/${year}/${month}/${docId}_firmado.pdf`
 }
@@ -122,7 +124,9 @@ async function appendSignaturePage(
   { signerName, company, signedAtFormatted, draftHash, signedHash, stampInjected = false, reRendered = false, hash }
 ) {
   const pdfDoc = await PDFDocument.load(originalBuffer)
-  const page = pdfDoc.addPage()
+  // La constancia tiene el mismo tamaño de hoja que el contrato (carta en los nuevos; en un borrador antiguo, A4).
+  const lastPage = pdfDoc.getPages().at(-1)
+  const page = lastPage ? pdfDoc.addPage([lastPage.getWidth(), lastPage.getHeight()]) : pdfDoc.addPage([612, 792])
   const { width, height } = page.getSize()
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica)
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold)
@@ -426,15 +430,23 @@ function createContractSigningService({
       }
     }
 
+    // `emailSent` solo es true si el correo se envió de verdad: sin Resend (skipped), con error o sin
+    // correo de la empresa, la pantalla no debe decir «Email enviado».
+    let emailSent = false
     if (company.email) {
       try {
-        await emailService.sendSignedContractEmail({
+        const sent = await emailService.sendSignedContractEmail({
           to: company.email,
           proveedorNombre,
           templateName: template.name,
           pdfBuffer: signedBuffer,
-          fileName: newFileName
+          fileName: buildSignedAttachmentName({
+            productName: contractOverrides?.client_product_campaign,
+            supplierName: proveedorNombre,
+            signedAt
+          })
         })
+        emailSent = Boolean(sent && sent.ok === true && !sent.skipped)
       } catch (err) {
         console.error('[contractSigningService] Email send failed:', err)
       }
@@ -445,7 +457,8 @@ function createContractSigningService({
       data: {
         documentId,
         fileName: newFileName,
-        companyEmail: company.email ?? null
+        companyEmail: company.email ?? null,
+        emailSent
       }
     }
   }

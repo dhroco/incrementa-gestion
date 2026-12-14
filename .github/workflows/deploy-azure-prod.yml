@@ -1,7 +1,7 @@
 name: Deploy Prod (Azure)
 
 # Push a `prod` → espera la aprobación de David → imagen del backend al ACR de prod → MCP →
-# backend → frontend a Static Web Apps. El MCP de prod (marcha blanca, sin login) solo atiende en
+# backend → job del barrido de Firme → frontend a Static Web Apps. El MCP de prod (marcha blanca, sin login) solo atiende en
 # una ruta secreta de Key Vault y solo desde la red de Anthropic; eso lo pone el Bicep.
 #
 # Corre en el environment de GitHub `produccion`:
@@ -37,6 +37,7 @@ env:
   ACR_SERVER: acrincrementaprod.azurecr.io
   BACKEND_APP: ca-incrementa-backend
   MCP_APP: ca-incrementa-mcp
+  BARRIDO_JOB: caj-incrementa-barrido
   SWA: swa-incrementa-prod
   NODE_VERSION: '22'
   # App registration del login de prod (incrementa-gestion, tenant de Incrementa). No es secreto.
@@ -90,6 +91,12 @@ jobs:
 
       - name: Actualizar el backend
         run: az containerapp update -g "$RG" -n "$BACKEND_APP" --image "$IMAGEN" --output none
+
+      # El job del barrido de Firme (cada 20 min) corre el mismo código que el backend (registra las firmas,
+      # manda los correos y las alertas de vencimiento): si no se actualiza queda con una versión vieja.
+      # La identidad de deploy necesita «Contributor» sobre el job (infra/azure/scripts/identidades-github.sh).
+      - name: Actualizar el job del barrido de Firme
+        run: az containerapp job update -g "$RG" -n "$BARRIDO_JOB" --image "$IMAGEN" --output none
 
       - name: Comprobar que el backend responde
         run: |

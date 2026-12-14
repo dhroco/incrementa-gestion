@@ -53,10 +53,30 @@ param secretosCargados bool = false
 @description('Imagen del backend y del MCP. Con secretosCargados=false se ignora. Al volver a aplicar, pasar la imagen que esté corriendo, para no pisar el último despliegue.')
 param imagenBackend string = ''
 
-param resendFromEmail string = 'onboarding@resend.dev'
+@description('Ubicación de los datos de Azure Communication Services (correo saliente).')
+param correoDataLocation string = 'Brazil'
 
-@description('false: sin Resend (prod sale sin correo saliente).')
-param usarResend bool = true
+@description('Firma con Firme: lee FIRME-API-TOKEN y FIRME-LEGAL-ENTITY-ID de Key Vault (tienen que existir antes de aplicar; scripts/cargar-secreto-firme.sh) y crea el job del barrido. false: sin Firme, la firma queda bloqueada.')
+param usarFirme bool = false
+
+@description('Réplicas mínimas del backend. 0: se apaga tras unos minutos sin uso y la primera consulta espera ~30 s (arranque en frío). 1: siempre encendido (prod).')
+@minValue(0)
+@maxValue(1)
+param minReplicasBackend int = 0
+
+@description('Réplicas mínimas del MCP (0: se apaga sin uso; 1: siempre encendido).')
+@minValue(0)
+@maxValue(1)
+param minReplicasMcp int = 0
+
+@description('URL base de la API de Firme. Prod: https://api.documentos.firme.cl. Pre-prod: staging.')
+param firmeApiUrl string = 'https://api.documentos.firme.cl'
+
+@description('ARN del topic SNS de Firme (opcional). Sale de la SubscriptionConfirmation del webhook; con él, el webhook solo acepta mensajes de ese topic.')
+param firmeSnsTopicArn string = ''
+
+@description('Cron (UTC) del barrido de firmas pendientes en Firme.')
+param firmeBarridoCron string = '*/20 * * * *'
 
 @description('MCP HTTP sin login. En pre-prod, abierto en /mcp. En prod (marcha blanca, 21-oct) solo con mcpRutaSecreta=true y mcpIpPermitidas: con ENVIRONMENT=prod no arranca sin la ruta secreta.')
 param incluirMcp bool = entorno == 'preprod'
@@ -66,6 +86,15 @@ param mcpRutaSecreta bool = false
 
 @description('Rangos de IP que pueden llegar al MCP; vacío: sin restricción.')
 param mcpIpPermitidas array = []
+
+@description('Odoo 19 Community de prueba (solo pre-prod). Antes de aplicar con true: scripts/preparar-odoo.sh.')
+param incluirOdoo bool = false
+
+@description('IP o rangos (CIDR) que pueden abrir la web de Odoo, además de la subred de las apps.')
+param odooIpPermitidas array = []
+
+param odooCpu string = '0.5'
+param odooMemoria string = '1Gi'
 
 param tags object = {
   sistema: 'incrementa-gestion'
@@ -86,7 +115,12 @@ var nombres = {
   caEnv: 'cae-${sufijo}'
   backend: 'ca-incrementa-backend'
   mcp: 'ca-incrementa-mcp'
+  barrido: 'caj-incrementa-barrido'
   swa: 'swa-${sufijo}'
+  correo: 'acs-${sufijo}'
+  idOdoo: 'id-odoo-${entorno}'
+  odoo: 'ca-odoo-${entorno}'
+  odooInit: 'caj-odoo-init'
 }
 
 module red 'modulos/red.bicep' = {
@@ -101,7 +135,14 @@ module logs 'modulos/logs.bicep' = {
 
 module identidades 'modulos/identidades.bicep' = {
   name: 'identidades'
-  params: { nombreBackend: nombres.idBackend, nombreMcp: nombres.idMcp, location: location, tags: tags }
+  params: {
+    nombreBackend: nombres.idBackend
+    nombreMcp: nombres.idMcp
+    incluirOdoo: incluirOdoo
+    nombreOdoo: nombres.idOdoo
+    location: location
+    tags: tags
+  }
 }
 
 module registro 'modulos/registro.bicep' = {
@@ -110,7 +151,10 @@ module registro 'modulos/registro.bicep' = {
     nombre: nombres.acr
     location: location
     tags: tags
-    principalesPull: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
+    principalesPull: concat(
+      [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId],
+      incluirOdoo ? [identidades.outputs.odooPrincipalId] : []
+    )
   }
 }
 
@@ -120,7 +164,10 @@ module keyVault 'modulos/keyvault.bicep' = {
     nombre: nombres.keyVault
     location: location
     tags: tags
-    principalesLectura: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
+    principalesLectura: concat(
+      [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId],
+      incluirOdoo ? [identidades.outputs.odooPrincipalId] : []
+    )
     objectIdAdministrador: objectIdAdministrador
   }
 }
@@ -135,6 +182,16 @@ module storage 'modulos/storage.bicep' = {
     wormFirmados: wormFirmados
     principalesDatos: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
     objectIdAdministrador: objectIdAdministrador
+  }
+}
+
+module correo 'modulos/correo.bicep' = {
+  name: 'correo'
+  params: {
+    nombre: nombres.correo
+    tags: tags
+    dataLocation: correoDataLocation
+    principalesEnvio: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
   }
 }
 
@@ -184,14 +241,39 @@ module apps 'modulos/containerapps.bicep' = {
     oidcAudience: clientIdLogin
     storageAccount: nombres.storage
     corsOrigin: 'https://${staticWebApp.outputs.hostname}'
-    resendFromEmail: resendFromEmail
-    usarResend: usarResend
+    correoEndpoint: correo.outputs.endpoint
+    correoRemitente: correo.outputs.remitente
     incluirMcp: incluirMcp
     mcpRutaSecreta: mcpRutaSecreta
     mcpIpPermitidas: mcpIpPermitidas
+    usarFirme: usarFirme
+    minReplicasBackend: minReplicasBackend
+    minReplicasMcp: minReplicasMcp
+    firmeApiUrl: firmeApiUrl
+    firmeSnsTopicArn: firmeSnsTopicArn
+    firmeBarridoCron: firmeBarridoCron
+    nombreBarrido: nombres.barrido
   }
   // storage no se usa por salida: se espera explícitamente a que existan los roles de datos.
   dependsOn: [storage]
+}
+
+module odoo 'modulos/odoo.bicep' = if (incluirOdoo) {
+  name: 'odoo'
+  params: {
+    nombreApp: nombres.odoo
+    nombreJob: nombres.odooInit
+    location: location
+    tags: tags
+    entornoId: apps.outputs.entornoId
+    acrLoginServer: registro.outputs.loginServer
+    idOdooId: identidades.outputs.odooId
+    keyVaultUri: keyVault.outputs.uri
+    postgresFqdn: postgres.outputs.fqdn
+    cpu: odooCpu
+    memoria: odooMemoria
+    ipPermitidas: odooIpPermitidas
+  }
 }
 
 output backendUrl string = 'https://${apps.outputs.backendFqdn}'
@@ -203,3 +285,5 @@ output keyVaultNombre string = nombres.keyVault
 output storageNombre string = nombres.storage
 output idBackendPrincipalId string = identidades.outputs.backendPrincipalId
 output idMcpPrincipalId string = identidades.outputs.mcpPrincipalId
+output odooUrl string = incluirOdoo ? 'https://${odoo!.outputs.fqdn}' : ''
+output odooUrlInterna string = incluirOdoo ? 'http://${nombres.odoo}' : ''
