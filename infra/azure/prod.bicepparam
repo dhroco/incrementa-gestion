@@ -41,6 +41,10 @@ param imagenBackend = ''
 // (scripts/cargar-secreto-firme.sh); con true crea además el job del barrido (caj-incrementa-barrido).
 param usarFirme = true
 
+// Integración con Odoo: clave maestra de cifrado. false hasta cargar ODOO-CLAVE-CIFRADO en Key Vault
+// (scripts/cargar-clave-cifrado-odoo.sh prod); con true la reciben el backend y el MCP.
+param usarClaveOdoo = false
+
 // Backend siempre encendido: sin arranque en frío (~30 s la primera consulta tras estar sin uso).
 param minReplicasBackend = 1
 param minReplicasMcp = 1

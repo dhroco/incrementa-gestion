@@ -37,6 +37,9 @@ param mcpIpPermitidas array
 @description('true: lee FIRME-API-TOKEN y FIRME-LEGAL-ENTITY-ID de Key Vault (tienen que existir antes de aplicar), los pasa al backend, al MCP y al job del barrido, y crea el job. false: sin Firme (la firma queda bloqueada).')
 param usarFirme bool
 
+@description('true: lee ODOO-CLAVE-CIFRADO de Key Vault (tiene que existir antes de aplicar) y la pasa al backend y al MCP como ODOO_CLAVE_CIFRADO. false: sin la variable.')
+param usarClaveOdoo bool = false
+
 @description('Réplicas mínimas del backend (0: se apaga sin uso; 1: siempre encendido).')
 param minReplicasBackend int
 
@@ -95,7 +98,8 @@ func secretosDe(kvUri string, identidad string, nombres array) array =>
 
 var nombresSecretos = concat(
   ['DATABASE-URL'],
-  usarFirme ? ['FIRME-API-TOKEN', 'FIRME-LEGAL-ENTITY-ID'] : []
+  usarFirme ? ['FIRME-API-TOKEN', 'FIRME-LEGAL-ENTITY-ID'] : [],
+  usarClaveOdoo ? ['ODOO-CLAVE-CIFRADO'] : []
 )
 var secretosBackend = secretosCargados ? secretosDe(keyVaultUri, idBackendId, nombresSecretos) : []
 var secretosMcp = secretosCargados ? secretosDe(keyVaultUri, idMcpId, concat(nombresSecretos, mcpRutaSecreta ? ['MCP-RUTA-SECRETA'] : [])) : []
@@ -115,6 +119,11 @@ var envFirme = usarFirme ? concat([
   { name: 'FIRME_SNS_TOPIC_ARN', value: firmeSnsTopicArn }
 ]) : []
 
+// Clave maestra con la que el backend cifra la clave de API de Odoo (AES-256-GCM) antes de guardarla en PostgreSQL.
+var envOdoo = usarClaveOdoo ? [
+  { name: 'ODOO_CLAVE_CIFRADO', secretRef: 'odoo-clave-cifrado' }
+] : []
+
 var envComun = [
   { name: 'ENVIRONMENT', value: environmentApp }
   { name: 'NODE_ENV', value: 'production' }
@@ -132,13 +141,13 @@ var envBackend = secretosCargados ? concat(envComun, [
   { name: 'OIDC_AUDIENCE', value: oidcAudience }
   { name: 'CORS_ORIGIN', value: corsOrigin }
   { name: 'DATABASE_URL', secretRef: 'database-url' }
-], envFirme) : []
+], envFirme, envOdoo) : []
 
 var envMcp = secretosCargados ? concat(envComun, [
   { name: 'AZURE_CLIENT_ID', value: idMcpClientId }
   { name: 'GRAPH_ENABLED', value: 'false' }
   { name: 'DATABASE_URL', secretRef: 'database-url' }
-], envFirme, envRutaMcp) : []
+], envFirme, envOdoo, envRutaMcp) : []
 
 var sonda = secretosCargados ? [
   {
