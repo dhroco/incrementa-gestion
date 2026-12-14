@@ -264,3 +264,4 @@ resource barrido 'Microsoft.App/jobs@2024-03-01' = if (usarFirme && secretosCarg
 
 output backendFqdn string = backend.properties.configuration.ingress.fqdn
 output mcpFqdn string = incluirMcp ? mcp!.properties.configuration.ingress.fqdn : ''
+output entornoId string = entorno.id

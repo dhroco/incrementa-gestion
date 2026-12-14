@@ -87,6 +87,15 @@ param mcpRutaSecreta bool = false
 @description('Rangos de IP que pueden llegar al MCP; vacío: sin restricción.')
 param mcpIpPermitidas array = []
 
+@description('Odoo 19 Community de prueba (solo pre-prod). Antes de aplicar con true: scripts/preparar-odoo.sh.')
+param incluirOdoo bool = false
+
+@description('IP o rangos (CIDR) que pueden abrir la web de Odoo, además de la subred de las apps.')
+param odooIpPermitidas array = []
+
+param odooCpu string = '0.5'
+param odooMemoria string = '1Gi'
+
 param tags object = {
   sistema: 'incrementa-gestion'
   entorno: entorno
@@ -109,6 +118,9 @@ var nombres = {
   barrido: 'caj-incrementa-barrido'
   swa: 'swa-${sufijo}'
   correo: 'acs-${sufijo}'
+  idOdoo: 'id-odoo-${entorno}'
+  odoo: 'ca-odoo-${entorno}'
+  odooInit: 'caj-odoo-init'
 }
 
 module red 'modulos/red.bicep' = {
@@ -123,7 +135,14 @@ module logs 'modulos/logs.bicep' = {
 
 module identidades 'modulos/identidades.bicep' = {
   name: 'identidades'
-  params: { nombreBackend: nombres.idBackend, nombreMcp: nombres.idMcp, location: location, tags: tags }
+  params: {
+    nombreBackend: nombres.idBackend
+    nombreMcp: nombres.idMcp
+    incluirOdoo: incluirOdoo
+    nombreOdoo: nombres.idOdoo
+    location: location
+    tags: tags
+  }
 }
 
 module registro 'modulos/registro.bicep' = {
@@ -132,7 +151,10 @@ module registro 'modulos/registro.bicep' = {
     nombre: nombres.acr
     location: location
     tags: tags
-    principalesPull: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
+    principalesPull: concat(
+      [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId],
+      incluirOdoo ? [identidades.outputs.odooPrincipalId] : []
+    )
   }
 }
 
@@ -142,7 +164,10 @@ module keyVault 'modulos/keyvault.bicep' = {
     nombre: nombres.keyVault
     location: location
     tags: tags
-    principalesLectura: [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId]
+    principalesLectura: concat(
+      [identidades.outputs.backendPrincipalId, identidades.outputs.mcpPrincipalId],
+      incluirOdoo ? [identidades.outputs.odooPrincipalId] : []
+    )
     objectIdAdministrador: objectIdAdministrador
   }
 }
@@ -233,6 +258,24 @@ module apps 'modulos/containerapps.bicep' = {
   dependsOn: [storage]
 }
 
+module odoo 'modulos/odoo.bicep' = if (incluirOdoo) {
+  name: 'odoo'
+  params: {
+    nombreApp: nombres.odoo
+    nombreJob: nombres.odooInit
+    location: location
+    tags: tags
+    entornoId: apps.outputs.entornoId
+    acrLoginServer: registro.outputs.loginServer
+    idOdooId: identidades.outputs.odooId
+    keyVaultUri: keyVault.outputs.uri
+    postgresFqdn: postgres.outputs.fqdn
+    cpu: odooCpu
+    memoria: odooMemoria
+    ipPermitidas: odooIpPermitidas
+  }
+}
+
 output backendUrl string = 'https://${apps.outputs.backendFqdn}'
 output mcpUrl string = incluirMcp ? 'https://${apps.outputs.mcpFqdn}/mcp${mcpRutaSecreta ? '/<MCP-RUTA-SECRETA de Key Vault>' : ''}' : ''
 output frontendUrl string = 'https://${staticWebApp.outputs.hostname}'
@@ -242,3 +285,5 @@ output keyVaultNombre string = nombres.keyVault
 output storageNombre string = nombres.storage
 output idBackendPrincipalId string = identidades.outputs.backendPrincipalId
 output idMcpPrincipalId string = identidades.outputs.mcpPrincipalId
+output odooUrl string = incluirOdoo ? 'https://${odoo!.outputs.fqdn}' : ''
+output odooUrlInterna string = incluirOdoo ? 'http://${nombres.odoo}' : ''
