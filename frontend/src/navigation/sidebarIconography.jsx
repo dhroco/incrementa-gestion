@@ -52,6 +52,8 @@ import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined'
 
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
+
 import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined'
 
 
@@ -118,6 +120,8 @@ const ICONS_BY_NAME = {
 
   person: { name: 'person', Component: wrapMuiIcon(PersonOutlineOutlinedIcon) },
 
+  hub: { name: 'hub', Component: wrapMuiIcon(HubOutlinedIcon) },
+
   fallback: { name: 'fallback', Component: wrapMuiIcon(HelpOutlineOutlinedIcon) }
 
 }
@@ -159,6 +163,8 @@ const ICON_KEY_BY_NAV_CODE = {
   NAV_ITEM_PROVEEDORES_PROVEEDORES: 'handshake',
 
   NAV_ITEM_ADMIN_GLOBAL_CLIENTES: 'storefront',
+
+  NAV_ITEM_ADMIN_GLOBAL_ODOO: 'hub',
 
 
 
