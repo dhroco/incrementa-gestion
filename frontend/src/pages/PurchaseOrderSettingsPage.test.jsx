@@ -287,6 +287,47 @@ describe('PurchaseOrderSettingsPage', () => {
     page.unmount()
   })
 
+  it('«No genera OC» no envía el producto elegido antes', async () => {
+    saveTemplateRule.mockResolvedValue({ ok: true, data: { amount_source: 'none' } })
+    const page = await renderPage({ rules: UPDATE })
+    const r1 = row(page.el, 't1')
+    await act(async () => setSelect(r1.querySelector('select'), 'precio_numero'))
+    const picker = r1.querySelector('select[aria-label="Producto propio"]')
+    await act(async () => setSelect(picker, 10))
+    await act(async () => setSelect(r1.querySelector('select'), 'none'))
+    await click(saveButton(r1))
+    expect(saveTemplateRule).toHaveBeenCalledWith('t1', { amount_source: 'none', product_id: null })
+    page.unmount()
+  })
+
+  it('al cambiar la compañía de Odoo no quedan productos de la anterior', async () => {
+    fetchOdooProducts.mockImplementation(async ({ odooCompanyId }) => ({
+      ok: true,
+      data: odooCompanyId === 4 ? [{ id: 10, name: 'Producto de la compañía 4' }] : []
+    }))
+    const page = await renderPage({ rules: UPDATE })
+    const c1 = card(page.el, 'c1')
+    expect(c1.textContent).toContain('Producto de la compañía 4')
+    await act(async () => setSelect(c1.querySelector('select'), 5))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(c1.textContent).not.toContain('Producto de la compañía 4')
+    page.unmount()
+  })
+
+  it('cada lista de impuestos ofrece solo los suyos aunque Odoo no responda', async () => {
+    fetchOdooTaxes.mockResolvedValue({ ok: false, message: 'No se pudo conectar con Odoo' })
+    const page = await renderPage({ rules: UPDATE })
+    const c1 = card(page.el, 'c1')
+    const labels = [...c1.querySelectorAll('input[type="checkbox"]')].map((i) => i.getAttribute('aria-label'))
+    expect(labels).toEqual([
+      'Impuestos proveedor persona natural: Retención 13,75%',
+      'Impuestos proveedor empresa: IVA 19%'
+    ])
+    page.unmount()
+  })
+
   it('muestra el error de la API sin guardar el aviso de éxito', async () => {
     saveTemplateRule.mockResolvedValue({
       ok: false,

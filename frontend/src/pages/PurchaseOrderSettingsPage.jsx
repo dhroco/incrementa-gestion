@@ -38,8 +38,8 @@ function toNumber(value) {
 /** Producto de Odoo: lista corta con búsqueda por nombre. Se carga solo con la compañía de Odoo elegida. */
 function ProductPicker({ label, odooCompanyId, value, savedName, onChange, disabled, canLoad, onNotActive }) {
   const [search, setSearch] = useState('')
-  const [options, setOptions] = useState([])
-  const [error, setError] = useState(null)
+  // Las opciones y el error se guardan junto con la compañía de Odoo con que se pidieron: si cambia, no se mezclan.
+  const [loaded, setLoaded] = useState({ forCompany: null, items: [], error: null })
 
   useEffect(() => {
     if (!canLoad || !odooCompanyId) return undefined
@@ -49,11 +49,14 @@ function ProductPicker({ label, odooCompanyId, value, savedName, onChange, disab
       if (cancelled) return
       if (!res.ok) {
         if (res.code === NOT_ACTIVE) onNotActive?.()
-        setError(res.message ?? 'No se pudieron cargar los productos de Odoo.')
+        setLoaded({
+          forCompany: odooCompanyId,
+          items: [],
+          error: res.message ?? 'No se pudieron cargar los productos de Odoo.'
+        })
         return
       }
-      setError(null)
-      setOptions(res.data ?? [])
+      setLoaded({ forCompany: odooCompanyId, items: res.data ?? [], error: null })
     }, search ? 300 : 0)
     return () => {
       cancelled = true
@@ -61,7 +64,8 @@ function ProductPicker({ label, odooCompanyId, value, savedName, onChange, disab
     }
   }, [canLoad, odooCompanyId, search, onNotActive])
 
-  const shown = withSaved(options, value, savedName)
+  const current = loaded.forCompany === odooCompanyId ? loaded : { items: [], error: null }
+  const shown = withSaved(current.items, value, savedName)
   return (
     <div className="clause-field">
       <span className="clause-field-label">{label}</span>
@@ -90,7 +94,7 @@ function ProductPicker({ label, odooCompanyId, value, savedName, onChange, disab
           </option>
         ))}
       </select>
-      {error ? <div className="clause-error">{error}</div> : null}
+      {current.error ? <div className="clause-error">{current.error}</div> : null}
     </div>
   )
 }
@@ -127,7 +131,7 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
     tax_ids_empresa: (setting?.tax_ids_empresa ?? []).map((t) => t.id),
     mail_template_id: setting?.mail_template_id ?? null
   })
-  const [taxes, setTaxes] = useState([])
+  const [taxState, setTaxState] = useState({ forCompany: null, items: [] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -143,7 +147,8 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
         setError(res.message ?? 'No se pudieron cargar los impuestos de Odoo.')
         return
       }
-      setTaxes(res.data ?? [])
+      setError(null)
+      setTaxState({ forCompany: form.odoo_company_id, items: res.data ?? [] })
     })()
     return () => {
       cancelled = true
@@ -157,7 +162,6 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
 
   function changeOdooCompany(id) {
     // Productos e impuestos pertenecen a la compañía de Odoo: al cambiarla se vacían.
-    setTaxes([])
     update({ odoo_company_id: id, default_product_id: null, tax_ids_natural: [], tax_ids_empresa: [] })
   }
 
@@ -189,7 +193,11 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
   const disabled = !canEdit || !canLoad || busy
   const companyOptions = withSaved(odooCompanies, setting?.odoo_company_id, setting?.odoo_company_name)
   const mailOptions = withSaved(mailTemplates, setting?.mail_template_id, setting?.mail_template_name)
-  const taxNatural = mergeTaxes(taxes, setting?.tax_ids_natural, setting?.tax_ids_empresa)
+  const loadedTaxes = taxState.forCompany === form.odoo_company_id ? taxState.items : []
+  // Los guardados solo se muestran si siguen siendo de la compañía de Odoo guardada.
+  const savedSameCompany = setting && setting.odoo_company_id === form.odoo_company_id
+  const taxOptionsNatural = mergeTaxes(loadedTaxes, savedSameCompany ? setting.tax_ids_natural : [])
+  const taxOptionsEmpresa = mergeTaxes(loadedTaxes, savedSameCompany ? setting.tax_ids_empresa : [])
 
   return (
     <div className="ph-card clause-card" data-testid={`company-${company.company_id}`}>
@@ -251,7 +259,7 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
         <div className="clause-form-col">
           <TaxChecklist
             legend="Impuestos proveedor persona natural"
-            options={taxNatural}
+            options={taxOptionsNatural}
             selected={form.tax_ids_natural}
             onChange={(ids) => update({ tax_ids_natural: ids })}
             disabled={disabled}
@@ -260,7 +268,7 @@ function CompanyCard({ company, odooCompanies, mailTemplates, canEdit, canLoad, 
         <div className="clause-form-col">
           <TaxChecklist
             legend="Impuestos proveedor empresa"
-            options={taxNatural}
+            options={taxOptionsEmpresa}
             selected={form.tax_ids_empresa}
             onChange={(ids) => update({ tax_ids_empresa: ids })}
             disabled={disabled}
@@ -300,6 +308,8 @@ function TemplateRow({ template, productCompanyId, canEdit, canLoad, onNotActive
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
 
+  const usesProduct = amountSource === 'precio_numero' || amountSource === 'pago_dinero_numero'
+
   async function onSave() {
     setBusy(true)
     setError(null)
@@ -309,7 +319,7 @@ function TemplateRow({ template, productCompanyId, canEdit, canLoad, onNotActive
         ? await deleteTemplateRule(template.template_id)
         : await saveTemplateRule(template.template_id, {
             amount_source: amountSource,
-            product_id: productId
+            product_id: usesProduct ? productId : null
           })
     setBusy(false)
     if (!res.ok) {
@@ -337,6 +347,7 @@ function TemplateRow({ template, productCompanyId, canEdit, canLoad, onNotActive
           value={amountSource}
           onChange={(e) => {
             setAmountSource(e.target.value)
+            if (e.target.value === 'none' || e.target.value === '') setProductId(null)
             setNotice(null)
           }}
           disabled={disabled}
@@ -354,7 +365,7 @@ function TemplateRow({ template, productCompanyId, canEdit, canLoad, onNotActive
         ) : null}
       </td>
       <td>
-        {amountSource === 'precio_numero' || amountSource === 'pago_dinero_numero' ? (
+        {usesProduct ? (
           <ProductPicker
             label="Producto propio"
             odooCompanyId={productCompanyId}
@@ -397,6 +408,7 @@ export function PurchaseOrderSettingsPage() {
   const [mailTemplates, setMailTemplates] = useState([])
   const [odooInactive, setOdooInactive] = useState(false)
   const [optionsError, setOptionsError] = useState(null)
+  const [templateProductCompany, setTemplateProductCompany] = useState(null)
 
   const markInactive = useCallback(() => setOdooInactive(true), [])
 
@@ -484,8 +496,18 @@ export function PurchaseOrderSettingsPage() {
   }
 
   const canLoad = canEdit && !odooInactive
-  // Los productos propios de una plantilla se listan con la compañía de Odoo de la primera empresa configurada.
-  const productCompanyId = data.companies.find((c) => c.setting)?.setting?.odoo_company_id ?? null
+  // Las plantillas no pertenecen a una empresa: sus productos propios se listan con una compañía de Odoo a elegir
+  // entre las ya configuradas (por omisión, la primera).
+  const configuredOdooCompanies = []
+  for (const c of data.companies) {
+    const st = c.setting
+    if (st && !configuredOdooCompanies.some((o) => o.id === st.odoo_company_id)) {
+      configuredOdooCompanies.push({ id: st.odoo_company_id, name: st.odoo_company_name })
+    }
+  }
+  const productCompanyId = configuredOdooCompanies.some((o) => o.id === templateProductCompany)
+    ? templateProductCompany
+    : (configuredOdooCompanies[0]?.id ?? null)
 
   return (
     <PageShell
@@ -520,6 +542,25 @@ export function PurchaseOrderSettingsPage() {
       ))}
 
       <h2>Plantillas</h2>
+      {configuredOdooCompanies.length === 0 ? (
+        <p>Configura primero una empresa para poder elegir un producto propio por plantilla.</p>
+      ) : null}
+      {configuredOdooCompanies.length > 1 ? (
+        <label className="clause-field">
+          <span className="clause-field-label">Productos de la compañía de Odoo</span>
+          <select
+            className="clause-input"
+            value={productCompanyId ?? ''}
+            onChange={(e) => setTemplateProductCompany(toNumber(e.target.value))}
+          >
+            {configuredOdooCompanies.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <div className="ph-card clause-card">
         <table className="ph-table">
           <thead>
