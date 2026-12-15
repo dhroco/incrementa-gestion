@@ -157,8 +157,10 @@ plantilla, el proveedor ya unido —`supplier_type`, `razon_social` o `full_name
 las pruebas inyectan versiones en memoria. `settingsRepo` entrega, para la empresa y la plantilla del
 contrato, la fila de `purchase_order_company_setting` y la de `purchase_order_template_rule` (campos de
 `odoo-parametros-v2`: `tax_invoice_*`, `tax_fee_*`, `document_type`). **Reutiliza**
-`backend/utils/purchaseOrderSettingsStatus.js` (`companyStatus`, `templateStatus`, ya existente) para decidir
-si la plantilla o la empresa están pendientes; no copies esa lógica.
+`backend/utils/purchaseOrderSettingsStatus.js` (`templateStatus`, `suggestDocumentType`, `DOCUMENT_TYPES`,
+ya existentes) para decidir si la plantilla está pendiente y qué le falta; no copies esa lógica. De la empresa
+**no uses `companyStatus`** para bloquear: exige los dos impuestos, y a esta generación solo le importa el que
+el tipo de documento pide (los bloqueos de empresa se evalúan aparte, abajo).
 
 - **`preview(draftDocumentId, { userEmail })`** → `{ ok: true, data }`, sin escribir en Odoo (solo lecturas):
   `{ can_generate, blockers: [{code, message}], warnings: [{code, message}], contract: {…}, supplier: {…},
@@ -169,8 +171,8 @@ si la plantilla o la empresa están pendientes; no copies esa lógica.
   existing: <vista pública de la OC si ya existe> | null }`.
   **Bloqueos** (`blockers`, cada uno con su código y un mensaje en español que dice qué falta y dónde):
   `OC_CONTRATO_NO_FIRMADO` (`draft_document.status !== 'signed'`);
-  `OC_EMPRESA_SIN_PARAMETROS` (no hay fila de la empresa) y `OC_EMPRESA_PENDIENTE` (falta compañía de Odoo o
-  producto por omisión sin que la plantilla tenga uno propio);
+  `OC_EMPRESA_SIN_PARAMETROS` (no hay fila de la empresa) y `OC_EMPRESA_PENDIENTE` (falta la compañía de
+  Odoo);
   `OC_PLANTILLA_SIN_REGLA` (la plantilla no tiene regla); `OC_PLANTILLA_SIN_TIPO_DOCUMENTO` (la regla genera
   OC pero no tiene tipo de documento: «La plantilla “X” está pendiente: falta el tipo de documento»);
   `OC_EMPRESA_SIN_IMPUESTO_FACTURA` / `OC_EMPRESA_SIN_IMPUESTO_BOLETA` (solo el que exige el tipo de
