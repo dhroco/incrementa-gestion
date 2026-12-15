@@ -38,7 +38,7 @@ inmediatamente después de «Consulta contratos». Reversible. No la corras.
   «Borrador», «Confirmada», «Enviada», «Error» (con el paso que falló). Filtro por estado y búsqueda.
   Acciones por fila según estado y permiso:
   - **Sin OC / Error en generar** → «Previsualizar» (abre un panel con la previsualización: proveedor y si el
-    contacto existe en Odoo, compañía, producto, impuestos, monto, descripción, bloqueos y avisos) y, si no
+    contacto existe en Odoo, compañía, producto, tipo de documento, impuesto y **el cálculo completo**: monto del contrato, monto de la línea, impuesto con su porcentaje y total —en boleta, el total a pagar al proveedor—, más descripción, referencia, bloqueos que dicen qué falta y avisos) y, si no
     hay bloqueos, **«Generar OC en borrador»** (permiso `create`).
   - **Borrador / Error en confirmar** → **«Confirmar OC»** (permiso `confirm`), con un diálogo de
     confirmación que muestra proveedor y monto.

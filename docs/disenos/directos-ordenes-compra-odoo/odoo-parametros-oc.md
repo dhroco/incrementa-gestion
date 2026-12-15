@@ -1,5 +1,7 @@
 # Recorte · odoo-parametros-oc (SOLO LA PANTALLA; el backend va por AOD)
 
+> **15-dic-2026: SUPERADO** por `odoo-parametros-v2.md` (rediseño aprobado por David: tipo de documento por plantilla, impuestos de factura y boleta por empresa, una pantalla con dos listas). Este texto queda como historia de la versión 1 (#59).
+
 > **15-dic-2026 (corrección):** la tabla `navigation_node` ya no existe (la eliminó `202605290015`); el menú se arma solo con `MENU_CONFIG` y los permisos CASL. **Este recorte NO lleva migración de navegación**; ignora cualquier mención a ellas en este texto.
 
 > **14-dic-2026:** la migración, los servicios, las rutas y las pruebas de backend de este texto pasaron a AOD

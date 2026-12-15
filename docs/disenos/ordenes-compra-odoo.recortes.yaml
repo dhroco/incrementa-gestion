@@ -28,15 +28,17 @@ recortes:
   - id: oc-borrador
     objetivo: >
       Que un contrato firmado se pueda previsualizar y convertir en una OC en borrador en Odoo: busca o crea
-      el contacto, calcula el monto según la regla de la plantilla, crea la orden, la deja registrada
-      (idempotente, con historial y errores por paso) y expone los endpoints para listarlos, previsualizar y
-      generar.
+      el contacto, calcula la línea según el tipo de documento de la plantilla (factura con IVA o boleta de
+      honorarios con gross-up y la retención leída de Odoo), crea la orden con los impuestos de la empresa, la
+      deja registrada (idempotente por origen, con historial y errores por paso) y expone los endpoints para
+      listarlos, previsualizar y generar. Reescrito el 15-dic tras el rediseño; su base es
+      `odoo-parametros-v2` (directo) ya fusionado en `preprod`.
     depende_de: [odoo-parametros-backend]
     fuera: >
       Confirmar y enviar, la pantalla de órdenes de compra, el MCP, cancelar, USD y México.
     por_que_este_tamano: >
-      El núcleo de reglas: dos tablas, tres funciones puras (monto, RUT, solicitud) y un servicio con su
-      adaptador. Sin interfaz: se prueba entero con un Odoo simulado.
+      El núcleo de reglas: dos tablas, funciones puras (monto, cálculo de la línea, RUT, textos) y un
+      servicio con su adaptador. Sin interfaz: se prueba entero con un Odoo simulado.
   - id: oc-confirmar-enviar
     objetivo: >
       Que una OC en borrador se confirme y se envíe por correo al proveedor desde Odoo (con el PDF de la OC

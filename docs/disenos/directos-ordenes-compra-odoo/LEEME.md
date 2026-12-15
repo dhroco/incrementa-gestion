@@ -6,4 +6,4 @@
 > lanzan con `agent-orchestrator`. Diseño: `docs/disenos/ordenes-compra-odoo.md`.
 
 Orden real (la cadena la controlo yo): `odoo-conexion` (AOD) → infra de la clave → `odoo-conexion-pantalla` →
-`odoo-parametros-oc` → `oc-borrador` (AOD) → `oc-confirmar-enviar` (AOD) → `oc-web-mcp`.
+`odoo-parametros-oc` → **`odoo-parametros-v2` (15-dic, rediseño: ver su archivo)** → `oc-borrador` (AOD, reescrito) → `oc-confirmar-enviar` (AOD) → `oc-web-mcp`.

@@ -1,6 +1,9 @@
 # Dominio · órdenes de compra en Odoo desde contratos firmados
 
-> Diseño de Ignacio (arquitecto), 14-dic-2026. Decisiones de David, mismo día. Contexto de origen:
+> Diseño de Ignacio (arquitecto), 14-dic-2026. Decisiones de David, mismo día. **Rediseño del 15-dic:** el tipo de
+> documento (factura o boleta de honorarios) va en la plantilla, los impuestos van por empresa y la boleta se calcula
+> con gross-up (ver «Decisiones», puntos 7 a 10, «Cálculo de la OC» y el mapeo). Lo que contradiga esto en el resto
+> del texto quedó superado. Contexto de origen:
 > `docs/ordenes-compra-odoo/contexto-arquitecto.md` (rama `david/odoo-preprod`).
 
 ## Qué es
@@ -28,13 +31,28 @@ hacer en la web.
    parámetros.
 5. **v1 solo CLP, solo Chile.** México y USD quedan fuera (confirmado).
 6. **Pre-prod apunta al Odoo de prueba de Azure** (`http://ca-odoo-preprod`, base `odoo_preprod`). El
-   staging de Odoo.sh es solo para las pruebas finales antes de producción.
+   staging de Odoo.sh es solo para las pruebas finales antes de producción. **Nota del 15-dic:** el Odoo que
+   ya existe en `incrementa.odoo.com` es el real (producción); el staging aún no tiene usuario. Se usa solo
+   para consultas de solo lectura con una clave temporal, nunca para crear órdenes.
+7. **El tipo de documento sale de la plantilla, no del tipo de proveedor** (David, 15-dic). Cada plantilla define el
+   monto (`amount_source`) y el `document_type`: `factura` o `boleta_honorarios`. La pantalla puede sugerirlo
+   (empresa → factura, persona natural → boleta), pero la sugerencia no se aplica sola: decide una persona. Una
+   plantilla que genera OC no está «Configurada» hasta tener monto y tipo de documento.
+8. **Los impuestos van por empresa y por tipo de documento:** `tax_invoice_id` (IVA de compras) y `tax_fee_id`
+   (retención de honorarios), elegidos de las listas que se leen de Odoo. Se eliminan las listas por tipo de
+   proveedor. El porcentaje de la retención **se lee del impuesto en Odoo**, no está en el código.
+9. **Cálculo según el documento:** factura = el monto del contrato es el neto y la línea lleva el IVA; boleta =
+   gross-up, la línea es monto ÷ (1 − r) para que, descontada la retención, el proveedor reciba el monto del
+   contrato. Redondeo al peso más cercano (confirmado con la OC real P03728).
+10. **Las pantallas** de parámetros son web solamente (el MCP solo tiene una consulta de lectura). Una sola
+    pantalla con dos listas con scroll (Empresas y Plantillas) y un detalle por fila. Se edita solo en la web.
 
 ## Lo verificado (no es suposición)
 
 En el código de Gestión:
 - **No existe número de contrato.** `draft_document` solo tiene UUID y `file_name`. Referencia en
-  Odoo: `partner_ref` = id del contrato; `origin` = nombre del archivo.
+  Odoo (ajustada el 15-dic): `origin` = id del contrato (llave de idempotencia) y `partner_ref` = texto legible para
+  el proveedor.
 - **El precio se guarda ya formateado** en `contract_overrides` (`$580.000`; en USD, `US$1,290`), con el
   prefijo de la moneda de la plantilla (comprobado en la base de prod el 14-dic: todos los valores son
   `$…`; los de «Canje más Pago» traen además `pago_dinero_numero`, p. ej. `$50.000` de canje y
@@ -78,9 +96,9 @@ En el Odoo de prueba de pre-prod (14-dic, con la clave de Key Vault; los datos d
 | Tabla | Para qué | Notas |
 |---|---|---|
 | `odoo_connection` | La conexión global (una sola fila). | `base_url`, `database_name`, `login`, `api_key_encrypted`, `api_key_expires_at` (fecha que escribe el admin, para avisar antes de que venza), `is_active` (false por defecto), `last_test_at/ok/message`, auditoría. |
-| `purchase_order_company_setting` | Una fila por empresa de Gestión. | `company_id` (único), `odoo_company_id`, `odoo_company_name`, `default_product_id`, `tax_ids_natural` y `tax_ids_empresa` (JSONB, listas de ids de impuestos de Odoo; vacío = sin impuestos), `mail_template_id`. Los nombres de Odoo se guardan para mostrar sin consultar. |
-| `purchase_order_template_rule` | Regla por plantilla. | `template_id` (único), `amount_source` (`precio_numero` / `pago_dinero_numero` / `none`), `product_id` opcional (reemplaza al de la empresa). Sin regla = no se puede generar OC con ese mensaje. |
-| `purchase_order` | Una OC por contrato. | `draft_document_id` (índice único parcial mientras `status <> 'cancelled'`), `company_id`, `supplier_id`, `status` (`pending`, `draft`, `confirmed`, `sent`, `cancelled`), `odoo_partner_id`, `odoo_po_id`, `odoo_po_name`, `amount` (entero), `currency_code`, `amount_source`, `request_snapshot` (JSONB: producto, impuestos, descripción), `error_step` (`partner`/`order`/`confirm`/`send`), `error_code`, `error_message`, `claimed_at`, fechas y quién de generada/confirmada/enviada, `requested_via` (`web`/`mcp`). `cancelled` queda reservado: la v1 no tiene la acción. |
+| `purchase_order_company_setting` | Una fila por empresa de Gestión. | `company_id` (único), `odoo_company_id`, `odoo_company_name`, `default_product_id`, `tax_invoice_id` (IVA de compras) y `tax_fee_id` (retención de honorarios), `mail_template_id` (opcional hasta el recorte de envío). Los nombres de Odoo se guardan para mostrar sin consultar. **Estado:** «Configurada» si tiene compañía, producto y los dos impuestos. |
+| `purchase_order_template_rule` | Regla por plantilla. | `template_id` (único), `amount_source` (`precio_numero` / `pago_dinero_numero` / `none`), `document_type` (`factura` / `boleta_honorarios`; nulo con `none`), `product_id` opcional (reemplaza al de la empresa). Sin regla, o con regla sin tipo de documento = «Pendiente»: no se puede generar OC con esa plantilla. |
+| `purchase_order` | Una OC por contrato. | `draft_document_id` (índice único parcial mientras `status <> 'cancelled'`), `company_id`, `supplier_id`, `status` (`pending`, `draft`, `confirmed`, `sent`, `cancelled`), `odoo_partner_id`, `odoo_po_id`, `odoo_po_name`, `document_type`, `contract_amount`, `line_amount`, `tax_amount` (con signo), `total_amount` (enteros), `tax_id`, `tax_rate`, `currency_code`, `amount_source`, `request_snapshot` (JSONB: producto, impuestos, descripción), `error_step` (`partner`/`order`/`confirm`/`send`), `error_code`, `error_message`, `claimed_at`, fechas y quién de generada/confirmada/enviada, `requested_via` (`web`/`mcp`). `cancelled` queda reservado: la v1 no tiene la acción. |
 | `purchase_order_attempt` | Historial de intentos. | `purchase_order_id`, `action` (`generate`/`confirm`/`send`), `ok`, `error_code`, `message`, `via`, `user_profile_id` (nulo desde el MCP), `created_at`. |
 
 Estado visto desde el contrato: **sin OC** (no hay fila) · **en proceso/con error** (`pending`, con o sin
@@ -95,12 +113,28 @@ Estado visto desde el contrato: **sin OC** (no hay fila) · **en proceso/con err
 | Tipo de proveedor | `is_company` | Empresa = true, persona natural = false. |
 | Correo, teléfono, país | `email`, `phone`, `country_id` (Chile) | El correo del contacto es el destino del envío. |
 | Empresa del contrato | `purchase.order.company_id` | Por `purchase_order_company_setting`; se manda `context.allowed_company_ids`. |
-| Contrato | `partner_ref` = id del contrato, `origin` = nombre del archivo | Antes de crear, se busca por `partner_ref` y se adopta lo que ya exista. |
+| Contrato | `origin` = id del contrato; `partner_ref` = texto legible «Influencers <cliente> campaña <mes> <año>» | La «Referencia de su pedido» es la que ve el proveedor. Antes de crear se busca por `origin` y se adopta lo que ya exista. |
+| Comprador | `user_id` | La persona que genera la OC desde la web, buscada en Odoo por su correo; si no existe (o desde el MCP) sale el usuario técnico. |
+| Fecha esperada | `date_planned` | Último día del mes de ejecución, si el texto del contrato se reconoce; si no, no se envía. |
+| Términos de pago | — | No se envían (las OC reales salen sin términos). |
 | Moneda | `currency_id` (CLP) | Plantilla en USD = `OC_MONEDA_NO_SOPORTADA`. CLP inactiva en Odoo = `ODOO_MONEDA_INACTIVA`. |
-| Monto | `price_unit`, cantidad 1 | `resolvePayableAmount(overrides, rule)`. Sin impuestos extra ni «gross-up»: el monto del contrato tal cual. |
+| Monto | `price_unit`, cantidad 1 | `resolvePayableAmount` da el monto del contrato; `computeOrderLine` lo convierte en la línea según el tipo de documento (ver «Cálculo de la OC»). |
 | Producto | `product_id` | El de la regla de la plantilla o, si no hay, el de la empresa. |
-| Descripción de la línea | `name` | `Servicios de influencer · <proveedor> · <cliente/marca> · <mes de ejecución>`. |
-| Impuestos | `tax_ids` | Por tipo de proveedor, de los parámetros; vacío permitido. |
+| Descripción de la línea | `name` | Dos líneas: el nombre del producto y, debajo, «<N> reels · <proveedor> · <cliente/marca> · <mes de ejecución>». |
+| Impuestos | `tax_ids` | Uno: el de factura o el de boleta de la **empresa**, según el tipo de documento de la plantilla. |
+
+## Cálculo de la OC (15-dic)
+
+| Documento | Línea (`price_unit`) | Impuesto | Total de la OC |
+|---|---|---|---|
+| Factura | monto del contrato (neto) | + IVA de compras (hoy 19 %) | neto + IVA |
+| Boleta de honorarios | monto ÷ (1 − r), al peso más cercano | − retención (r = % del impuesto en Odoo, hoy 15,25 %) | línea − retención = monto del contrato |
+
+Ejemplos reales: boleta de $100.000 → línea $117.994, retención $17.994 (OC P03728); factura neta de $925.000 →
+IVA $175.750, total $1.100.750 (OC P03771). El porcentaje se lee de Odoo en cada previsualización; la retención es
+un impuesto de porcentaje negativo (se usa el valor absoluto). Odoo recalcula los impuestos: si su total difiere
+del esperado, la OC queda en borrador con el aviso `OC_TOTAL_DIFIERE`. Si la plantilla está pendiente o a la
+empresa le falta el impuesto que ese documento exige, no se genera y el mensaje dice qué falta (web y MCP).
 
 ## Reglas
 
@@ -162,7 +196,7 @@ independiente): trabajo mecánico sobre contratos ya definidos. Las especificaci
 - La **infra de la clave maestra**, `odoo-conexion-pantalla`, `odoo-parametros-oc` y `oc-web-mcp`.
 
 Orden real, que controla el arquitecto: `odoo-conexion` (AOD) → infra de la clave → `odoo-conexion-pantalla`
-→ `odoo-parametros-oc` → `oc-borrador` (AOD) → `oc-confirmar-enviar` (AOD) → `oc-web-mcp`.
+→ `odoo-parametros-oc` → **`odoo-parametros-v2` (directo, 15-dic: backend y pantallas del rediseño)** → `oc-borrador` (AOD, reescrito) → `oc-confirmar-enviar` (AOD) → `oc-web-mcp`.
 
 ## Pruebas y ambientes
 
@@ -181,9 +215,11 @@ conciliación con facturas de proveedor; copias (CC) del envío; corregir un con
 
 ## Preguntas para Incrementa (no bloquean el diseño; se contestan al configurar)
 
-- Producto de la línea: ¿uno genérico o uno por tipo de contrato?
-- Impuestos por tipo de proveedor. En particular: el contrato dice «líquido»; con boleta de
-  honorarios, ¿contabilidad quiere la OC por el líquido o por el bruto? (la v1 usa el monto tal cual).
+- Producto de la línea: ¿uno genérico o uno por tipo de contrato? (el producto propio por plantilla ya existe,
+  opcional). La OC real usa «Influencer».
+- ~~Impuestos por tipo de proveedor / líquido o bruto~~ (resuelto el 15-dic: tipo de documento por plantilla y
+  gross-up en boleta). Sigue abierto: ¿hay proveedores exentos de IVA? (se resolvería con otra plantilla o un
+  tercer tipo de documento).
 - ¿Los contratos de solo canje generan OC? (la v1 los deja en `none` salvo que se diga otra cosa.)
 - ¿Hay contratos en cuotas o en UF? ¿Hay aprobación por monto?
 - ¿Odoo tiene una compañía o varias?
