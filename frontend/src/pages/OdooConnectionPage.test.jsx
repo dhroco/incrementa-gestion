@@ -9,6 +9,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { configureStore } from '@reduxjs/toolkit'
 import { OdooConnectionPage } from './OdooConnectionPage'
+import { SubheaderActionsDump } from './__testonly__/SubheaderActionsDump'
 import { ShellProvider } from '../layout/ShellProvider'
 import { authReducer } from '../store/authSlice'
 import { AbilityContext, ability } from '../lib/ability'
@@ -72,6 +73,7 @@ async function renderPage({ rules, data }) {
           <AbilityContext.Provider value={ability}>
             <MemoryRouter initialEntries={['/app/admin-global/odoo']}>
               <ShellProvider>
+                <SubheaderActionsDump />
                 <OdooConnectionPage />
               </ShellProvider>
             </MemoryRouter>
@@ -130,6 +132,16 @@ describe('OdooConnectionPage', () => {
     expect(status).toContain('Desactivada')
     expect(status).toContain('Correcta')
     expect(status).toContain('Conexión correcta: usuario Integración')
+    page.unmount()
+  })
+
+  it('Guardar, Probar conexión y Activar están en el encabezado, no en el cuerpo', async () => {
+    const page = await renderPage({ rules: UPDATE, data: view() })
+    const header = page.el.querySelector('[data-testid="subheader-actions-dump"]')
+    const headerButtons = [...header.querySelectorAll('button')].map((b) => b.textContent.trim())
+    expect(headerButtons).toEqual(['Guardar', 'Probar conexión', 'Activar'])
+    const body = page.el.querySelector('.ph-page')
+    expect([...body.querySelectorAll('button')]).toHaveLength(0)
     page.unmount()
   })
 
