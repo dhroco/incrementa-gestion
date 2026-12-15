@@ -47,6 +47,7 @@ function createMemoryRepo({ companies = [], templates = [] } = {}) {
           name: template.name,
           country_code: template.country_code,
           currency_code: template.currency_code,
+          supplier_type: template.supplier_type ?? null,
           content_json: template.content_json,
           rule: rules.has(template.id) ? { ...rules.get(template.id) } : null
         }))
@@ -189,7 +190,10 @@ function odooNames() {
     data: {
       company: { id: 4, name: 'Incrementa SpA' },
       product: { id: 8, name: 'Servicio de diseño' },
-      taxes: [{ id: 3, name: 'IVA 19%' }],
+      taxes: [
+        { id: 3, name: 'IVA 19%' },
+        { id: 7, name: 'Retención honorarios 15,25%' }
+      ],
       mailTemplate: { id: 12, name: 'OC estándar' }
     }
   }
@@ -204,8 +208,10 @@ function companyBody(overrides = {}) {
     odoo_company_name: 'Nombre enviado por el cliente',
     default_product_id: 8,
     default_product_name: 'Producto enviado por el cliente',
-    tax_ids_natural: [3],
-    tax_ids_empresa: [],
+    tax_invoice_id: 3,
+    tax_invoice_name: 'Impuesto enviado por el cliente',
+    tax_fee_id: 7,
+    tax_fee_name: 'Retención enviada por el cliente',
     mail_template_id: 12,
     mail_template_name: 'Correo enviado por el cliente',
     ...overrides
@@ -224,13 +230,15 @@ test('guarda el nombre de Odoo y al releer es ese, no el del cliente', async () 
   assert.equal(saved.data.odoo_company_name, 'Incrementa SpA')
   assert.equal(saved.data.default_product_name, 'Servicio de diseño')
   assert.equal(saved.data.mail_template_name, 'OC estándar')
-  assert.deepEqual(saved.data.tax_ids_natural, [{ id: 3, name: 'IVA 19%' }])
-  assert.deepEqual(saved.data.tax_ids_empresa, [])
+  assert.equal(saved.data.tax_invoice_id, 3)
+  assert.equal(saved.data.tax_invoice_name, 'IVA 19%')
+  assert.equal(saved.data.tax_fee_id, 7)
+  assert.equal(saved.data.tax_fee_name, 'Retención honorarios 15,25%')
   assert.equal(lookup.calls.length, 1)
   assert.deepEqual(lookup.calls[0], {
     odooCompanyId: 4,
     productId: 8,
-    taxIds: [3],
+    taxIds: [3, 7],
     mailTemplateId: 12
   })
 
@@ -251,7 +259,7 @@ test('el segundo guardado actualiza la misma fila y conserva created_at', async 
   await service.saveCompanySetting(COMPANY_A, companyBody(), ACTOR)
   await service.saveCompanySetting(
     COMPANY_A,
-    companyBody({ default_product_id: null, mail_template_id: null, tax_ids_natural: [] }),
+    companyBody({ default_product_id: null, mail_template_id: null, tax_invoice_id: null }),
     ACTOR
   )
   assert.equal(repo.settings.size, 1)
@@ -269,8 +277,8 @@ test('ids inválidos no llaman al lookup ni escriben', async () => {
     companyBody({ odoo_company_id: 0 }),
     companyBody({ odoo_company_id: 1.5 }),
     companyBody({ default_product_id: '8' }),
-    companyBody({ tax_ids_natural: ['3'] }),
-    companyBody({ tax_ids_empresa: null }),
+    companyBody({ tax_invoice_id: '3' }),
+    companyBody({ tax_fee_id: -2 }),
     companyBody({ mail_template_id: true })
   ]
   for (const body of cases) {
@@ -308,7 +316,7 @@ test('una empresa inexistente es 404 y no llama al lookup', async () => {
   assert.equal(lookup.calls.length, 0)
 })
 
-test('las listas de impuestos vacías son válidas', async () => {
+test('producto, impuestos y plantilla de correo son opcionales', async () => {
   const { service, lookup, repo } = serviceFor({
     companies,
     templates,
@@ -318,15 +326,15 @@ test('las listas de impuestos vacías son válidas', async () => {
   const result = await service.saveCompanySetting(
     COMPANY_A,
     {
-      odoo_company_id: 4,
-      tax_ids_natural: [],
-      tax_ids_empresa: []
+      odoo_company_id: 4
     },
     ACTOR
   )
   assert.equal(result.ok, true)
-  assert.deepEqual(result.data.tax_ids_natural, [])
-  assert.deepEqual(result.data.tax_ids_empresa, [])
+  assert.equal(result.data.tax_invoice_id, null)
+  assert.equal(result.data.tax_invoice_name, null)
+  assert.equal(result.data.tax_fee_id, null)
+  assert.equal(result.data.tax_fee_name, null)
   assert.equal(result.data.default_product_id, null)
   assert.equal(result.data.mail_template_id, null)
   assert.deepEqual(lookup.calls[0], { odooCompanyId: 4 })
@@ -427,7 +435,7 @@ test('con la integración desactivada no se guarda nada', async () => {
     }),
     times: [FIRST, SECOND]
   })
-  await service.saveCompanySetting(COMPANY_A, companyBody({ default_product_id: null, mail_template_id: null, tax_ids_natural: [], tax_ids_empresa: [] }), ACTOR)
+  await service.saveCompanySetting(COMPANY_A, companyBody({ default_product_id: null, mail_template_id: null, tax_invoice_id: null, tax_fee_id: null }), ACTOR)
   const again = await service.saveCompanySetting(COMPANY_A, companyBody(), ACTOR)
   assert.equal(again.status, 409)
   assert.equal(again.code, 'ODOO_NOT_ACTIVE')
@@ -476,8 +484,10 @@ test('getSettings junta empresas, plantillas activas y las tres sugerencias sin 
     odoo_company_name: 'Incrementa SpA',
     default_product_id: null,
     default_product_name: null,
-    tax_ids_natural: [],
-    tax_ids_empresa: [],
+    tax_invoice_id: 3,
+    tax_invoice_name: 'IVA 19%',
+    tax_fee_id: null,
+    tax_fee_name: null,
     mail_template_id: null,
     mail_template_name: null,
     updated_at: FIRST,
@@ -526,7 +536,7 @@ test('una plantilla que no es estándar no existe', async () => {
   assert.equal(lookup.calls.length, 0)
 })
 
-test('deduplica impuestos repetidos al verificar y cada lista conserva los suyos', async () => {
+test('el impuesto de factura y el de boleta se guardan con el nombre de Odoo y deben ser distintos', async () => {
   const { service, lookup, repo } = serviceFor({
     companies,
     templates,
@@ -536,7 +546,6 @@ test('deduplica impuestos repetidos al verificar y cada lista conserva los suyos
         company: { id: 4, name: 'Incrementa SpA' },
         taxes: [
           { id: 3, name: 'IVA 19%' },
-          { id: 5, name: 'Exento' },
           { id: 7, name: 'Retención' }
         ]
       }
@@ -545,25 +554,153 @@ test('deduplica impuestos repetidos al verificar y cada lista conserva los suyos
   })
   const saved = await service.saveCompanySetting(
     COMPANY_A,
-    companyBody({
-      default_product_id: null,
-      mail_template_id: null,
-      tax_ids_natural: [3, 5],
-      tax_ids_empresa: [5, 7]
-    }),
+    companyBody({ default_product_id: null, mail_template_id: null }),
     ACTOR
   )
   assert.equal(saved.ok, true)
-  assert.deepEqual(lookup.calls[0].taxIds, [3, 5, 7])
-  assert.deepEqual(saved.data.tax_ids_natural, [
-    { id: 3, name: 'IVA 19%' },
-    { id: 5, name: 'Exento' }
-  ])
-  assert.deepEqual(saved.data.tax_ids_empresa, [
-    { id: 5, name: 'Exento' },
-    { id: 7, name: 'Retención' }
-  ])
+  assert.deepEqual(lookup.calls[0].taxIds, [3, 7])
   const row = repo.settings.get(COMPANY_A)
-  assert.deepEqual(row.tax_ids_natural.map((tax) => tax.id), [3, 5])
-  assert.deepEqual(row.tax_ids_empresa.map((tax) => tax.id), [5, 7])
+  assert.equal(row.tax_invoice_name, 'IVA 19%')
+  assert.equal(row.tax_fee_name, 'Retención')
+  assert.equal(Object.hasOwn(row, 'tax_ids_natural'), false)
+  assert.equal(Object.hasOwn(row, 'tax_ids_empresa'), false)
+
+  const same = await service.saveCompanySetting(
+    COMPANY_B,
+    companyBody({ tax_invoice_id: 3, tax_fee_id: 3 }),
+    ACTOR
+  )
+  assert.equal(same.status, 400)
+  assert.equal(same.code, 'VALIDATION_ERROR')
+  assert.equal(same.message, 'El impuesto para factura y el de boleta deben ser distintos')
+  assert.equal(lookup.calls.length, 1)
+  assert.equal(repo.settings.has(COMPANY_B), false)
+})
+
+test('solo el impuesto de boleta: se verifica solo ese id', async () => {
+  const { service, lookup } = serviceFor({
+    companies,
+    templates,
+    verify: () => ({
+      ok: true,
+      data: { company: { id: 4, name: 'Incrementa SpA' }, taxes: [{ id: 7, name: 'Retención' }] }
+    }),
+    times: [FIRST]
+  })
+  const saved = await service.saveCompanySetting(
+    COMPANY_A,
+    { odoo_company_id: 4, tax_fee_id: 7 },
+    ACTOR
+  )
+  assert.equal(saved.ok, true)
+  assert.deepEqual(lookup.calls[0], { odooCompanyId: 4, taxIds: [7] })
+  assert.equal(saved.data.tax_invoice_id, null)
+  assert.equal(saved.data.tax_fee_name, 'Retención')
+})
+
+test('el tipo de documento se guarda con precio o pago en dinero y se ignora con none', async () => {
+  const { service, repo } = serviceFor({
+    companies,
+    templates,
+    verify: () => odooNames(),
+    times: [FIRST]
+  })
+  const factura = await service.saveTemplateRule(
+    T_CL,
+    { amount_source: 'precio_numero', document_type: 'factura' },
+    ACTOR
+  )
+  assert.equal(factura.ok, true)
+  assert.equal(factura.data.document_type, 'factura')
+
+  const boleta = await service.saveTemplateRule(
+    T_CL,
+    { amount_source: 'pago_dinero_numero', document_type: 'boleta_honorarios' },
+    ACTOR
+  )
+  assert.equal(boleta.data.document_type, 'boleta_honorarios')
+
+  const sinTipo = await service.saveTemplateRule(T_CL, { amount_source: 'precio_numero' }, ACTOR)
+  assert.equal(sinTipo.ok, true)
+  assert.equal(sinTipo.data.document_type, null)
+
+  const none = await service.saveTemplateRule(
+    T_CL,
+    { amount_source: 'none', document_type: 'factura' },
+    ACTOR
+  )
+  assert.equal(none.ok, true)
+  assert.equal(none.data.document_type, null)
+  assert.equal(repo.rules.get(T_CL).document_type, null)
+})
+
+test('un tipo de documento inválido es 400 y no escribe', async () => {
+  const { service, repo } = serviceFor({
+    companies,
+    templates,
+    verify: () => odooNames(),
+    times: [FIRST]
+  })
+  for (const document_type of ['recibo', 'FACTURA', 7, true]) {
+    const result = await service.saveTemplateRule(
+      T_CL,
+      { amount_source: 'precio_numero', document_type },
+      ACTOR
+    )
+    assert.equal(result.status, 400)
+    assert.equal(result.code, 'VALIDATION_ERROR')
+    assert.equal(result.message, 'El tipo de documento no es válido')
+  }
+  assert.equal(repo.rules.size, 0)
+})
+
+test('getSettings trae estado, faltantes y sugerencia de tipo de documento sin aplicarla', async () => {
+  const typed = templates.map((template) => {
+    if (template.id === T_PRECIO) return { ...template, supplier_type: 'persona_natural' }
+    if (template.id === T_PAGO) return { ...template, supplier_type: 'empresa' }
+    return template
+  })
+  const { service, repo } = serviceFor({
+    companies,
+    templates: typed,
+    verify: () => odooNames(),
+    times: [FIRST]
+  })
+  repo.settings.set(COMPANY_A, {
+    company_id: COMPANY_A,
+    odoo_company_id: 4,
+    odoo_company_name: 'Incrementa SpA',
+    default_product_id: 8,
+    default_product_name: 'Servicio',
+    tax_invoice_id: 3,
+    tax_invoice_name: 'IVA 19%',
+    tax_fee_id: 7,
+    tax_fee_name: 'Retención',
+    mail_template_id: null,
+    mail_template_name: null,
+    updated_at: FIRST,
+    updated_by: ACTOR
+  })
+  await service.saveTemplateRule(T_NONE, { amount_source: 'none' }, ACTOR)
+
+  const result = await service.getSettings()
+  const [a, b] = result.data.companies
+  assert.equal(a.status, 'configured')
+  assert.deepEqual(a.missing, [])
+  assert.equal(a.setting.tax_invoice_name, 'IVA 19%')
+  assert.equal(b.status, 'pending')
+  assert.deepEqual(b.missing, ['odoo_company', 'default_product', 'tax_invoice', 'tax_fee'])
+
+  const byId = Object.fromEntries(result.data.templates.map((item) => [item.template_id, item]))
+  assert.equal(byId[T_PRECIO].supplier_type, 'persona_natural')
+  assert.equal(byId[T_PRECIO].suggested_document_type, 'boleta_honorarios')
+  assert.equal(byId[T_PRECIO].status, 'pending')
+  assert.deepEqual(byId[T_PRECIO].missing, ['amount_source', 'document_type'])
+  assert.equal(byId[T_PRECIO].rule, null)
+  assert.equal(byId[T_PAGO].suggested_document_type, 'factura')
+  assert.equal(byId[T_CL].suggested_document_type, null)
+  assert.equal(byId[T_NONE].status, 'configured')
+  assert.equal(byId[T_NONE].rule.document_type, null)
+  assert.equal(byId[T_MX].status, 'out_of_scope')
+  assert.equal(byId[T_USD].status, 'out_of_scope')
 })
