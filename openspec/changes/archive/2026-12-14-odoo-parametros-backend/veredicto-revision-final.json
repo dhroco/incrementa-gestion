@@ -1,0 +1,24 @@
+{
+  "color": "amarillo",
+  "resumen": "Cumple proposal, specs y tasks: pruebas de backend, frontend y lint pasaron con este mismo código, openspec validate es válido y los tres puntos de hallazgos-cierre.md quedaron resueltos. Es amarillo porque agrega una migración con tablas nuevas, rutas con permisos (OdooIntegration) y el archivo de ablaciones del diseño no se pudo leer.",
+  "hallazgos": [
+    {
+      "gravedad": "media",
+      "donde": "backend/migrations/202612150001_purchase_order_settings.js",
+      "que": "Cambio de esquema: dos tablas nuevas (purchase_order_company_setting y purchase_order_template_rule) con claves foráneas, únicos y un CHECK. Ninguna corrida la ejecuta; solo se probó con un knex falso.",
+      "como_arreglar": "El arquitecto la revisa y la aplica primero en pre-prod y luego en prod, antes de promover el código. Es solo aditiva y reversible, y el código anterior no la necesita."
+    },
+    {
+      "gravedad": "media",
+      "donde": "backend/app.js (rutas /api/admin/odoo/options/* y /api/admin/odoo/purchase-settings/*)",
+      "que": "Ocho rutas nuevas protegidas con authorize('read'|'update', 'OdooIntegration'). Es autorización de la aplicación y debe mirarla un humano. Las pruebas de API cubren 403 y acceso permitido con servicios falsos.",
+      "como_arreglar": "Confirmar que los perfiles que tienen read/update sobre OdooIntegration son los esperados antes de aceptar."
+    },
+    {
+      "gravedad": "media",
+      "donde": "openspec/changes/odoo-parametros-backend/ablaciones.md",
+      "que": "Una ablación está marcada «!»: docs/disenos/prompts/odoo-parametros-backend.ablaciones.yaml no es válido (la lista debe tener al menos una). Las 14 ablaciones de ablaciones-revisor/ fueron cazadas (✓).",
+      "como_arreglar": "Un humano debe corregir el YAML de ablaciones del diseño o confirmar que basta con las 14 ablaciones del revisor."
+    }
+  ]
+}

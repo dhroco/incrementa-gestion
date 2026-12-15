@@ -47,6 +47,10 @@ const { createLegalRepSignatureService } = require('./services/legalRepSignature
 const { createOdooConnectionController } = require('./controllers/odooConnectionController')
 const { createOdooConnectionService } = require('./services/odooConnectionService')
 const { createOdooConnectionRepository } = require('./services/odooConnectionRepository')
+const { createPurchaseOrderSettingsController } = require('./controllers/purchaseOrderSettingsController')
+const { createOdooLookupService } = require('./services/odooLookupService')
+const { createPurchaseOrderSettingsService } = require('./services/purchaseOrderSettingsService')
+const { createPurchaseOrderSettingsRepository } = require('./services/purchaseOrderSettingsRepository')
 const { createSecretBox } = require('./lib/secretBox')
 const { createOdooClient } = require('./lib/odooClient')
 
@@ -71,6 +75,8 @@ function createApp({
   firmeSigningService: firmeSigningServiceInjected = null,
   legalRepSignatureService: legalRepSignatureServiceInjected = null,
   odooConnectionService: odooConnectionServiceInjected = null,
+  odooLookupService: odooLookupServiceInjected = null,
+  purchaseOrderSettingsService: purchaseOrderSettingsServiceInjected = null,
   emailService: emailServiceInjected = emailService,
   storageService: storageServiceInjected = storageService,
   meController: meControllerInjected = null
@@ -453,6 +459,65 @@ function createApp({
     '/api/admin/odoo/connection/active',
     authorize('update', 'OdooIntegration'),
     odooConnectionController.putActive
+  )
+
+  const odooLookupService =
+    odooLookupServiceInjected ??
+    createOdooLookupService({
+      getClient: () => odooConnectionService.getActiveClient()
+    })
+  const purchaseOrderSettingsService =
+    purchaseOrderSettingsServiceInjected ??
+    createPurchaseOrderSettingsService({
+      repo: createPurchaseOrderSettingsRepository({ db }),
+      lookup: odooLookupService,
+      now: () => new Date()
+    })
+  const purchaseOrderSettingsController = createPurchaseOrderSettingsController({
+    lookup: odooLookupService,
+    settings: purchaseOrderSettingsService,
+    getUserProfileIdByUserId: userProfileIdResolver
+  })
+
+  app.get(
+    '/api/admin/odoo/options/companies',
+    authorize('read', 'OdooIntegration'),
+    purchaseOrderSettingsController.listCompanies
+  )
+  app.get(
+    '/api/admin/odoo/options/products',
+    authorize('read', 'OdooIntegration'),
+    purchaseOrderSettingsController.listProducts
+  )
+  app.get(
+    '/api/admin/odoo/options/taxes',
+    authorize('read', 'OdooIntegration'),
+    purchaseOrderSettingsController.listPurchaseTaxes
+  )
+  app.get(
+    '/api/admin/odoo/options/mail-templates',
+    authorize('read', 'OdooIntegration'),
+    purchaseOrderSettingsController.listMailTemplates
+  )
+  app.get(
+    '/api/admin/odoo/purchase-settings',
+    authorize('read', 'OdooIntegration'),
+    purchaseOrderSettingsController.getSettings
+  )
+  app.put(
+    '/api/admin/odoo/purchase-settings/companies/:companyId',
+    authorize('update', 'OdooIntegration'),
+    purchaseOrderSettingsController.putCompanySetting
+  )
+  app.put(
+    '/api/admin/odoo/purchase-settings/templates/:templateId',
+    authorize('update', 'OdooIntegration'),
+    purchaseOrderSettingsController.putTemplateRule
+  )
+  app.delete(
+    '/api/admin/odoo/purchase-settings/templates/:templateId',
+    authorize('update', 'OdooIntegration'),
+    purchaseOrderSettingsController.deleteTemplateRule
   )
 
   // Último middleware: cualquier error no controlado responde JSON genérico. Nunca devuelve

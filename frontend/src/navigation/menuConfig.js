@@ -62,6 +62,14 @@ export const MENU_CONFIG = [
         navCode: 'NAV_ITEM_ADMIN_GLOBAL_CLIENTES',
         moduleTitle: 'Clientes',
         check: { action: 'read', subject: 'Client' }
+      },
+      {
+        id: 'integracion_odoo',
+        label: 'Integración Odoo',
+        path: '/app/admin-global/odoo',
+        navCode: 'NAV_ITEM_ADMIN_GLOBAL_ODOO',
+        moduleTitle: 'Integración Odoo',
+        check: { action: 'read', subject: 'OdooIntegration' }
       }
     ]
   },

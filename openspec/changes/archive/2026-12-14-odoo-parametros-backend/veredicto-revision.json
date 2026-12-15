@@ -1,0 +1,24 @@
+{
+  "color": "amarillo",
+  "resumen": "El plan es implementable y `openspec validate` pasa; cubre el encargo y cada escenario tiene tarea de prueba (agregué 1.2 para la migración). Toca esquema (migración nueva) y autorización (rutas con OdooIntegration), por eso queda amarillo.",
+  "hallazgos": [
+    {
+      "gravedad": "media",
+      "donde": "backend/migrations/202612150001_purchase_order_settings.js",
+      "que": "Cambio de esquema: dos tablas nuevas con claves foráneas (RESTRICT/CASCADE/SET NULL) y un CHECK. No hay prueba existente opuesta (busqué migraciones, rutas /api/admin/odoo/options y purchase-settings, y nombres de las tablas). Las aplica el arquitecto antes de promover el código.",
+      "como_arreglar": "El Arquitecto revisa la migración antes del cierre y la aplica primero en pre-prod y después en prod, antes del deploy del código que lee las tablas."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "backend/app.js (rutas /api/admin/odoo/*)",
+      "que": "Autorización: ocho rutas nuevas bajo el subject OdooIntegration (read en los GET, update en las escrituras). Sin cambios al catálogo de permisos. Las pruebas de permisos usan servicios falsos con createApp (5.2).",
+      "como_arreglar": "El humano confirma al aceptar que read/update es la granularidad deseada; no hace falta cambiar el plan."
+    },
+    {
+      "gravedad": "baja",
+      "donde": "openspec/changes/odoo-parametros-backend/tasks.md",
+      "que": "El escenario «New reversible tables only» no tenía tarea de prueba que ejecutara la migración; el prompt de §7 tampoco la pedía.",
+      "como_arreglar": "Ya agregué la tarea 1.2 con un archivo nuevo y un knex falso. Si el proyecto prefiere no probar la migración, el desarrollador puede omitirla."
+    }
+  ]
+}
