@@ -70,6 +70,14 @@ export const MENU_CONFIG = [
         navCode: 'NAV_ITEM_ADMIN_GLOBAL_ODOO',
         moduleTitle: 'Integración Odoo',
         check: { action: 'read', subject: 'OdooIntegration' }
+      },
+      {
+        id: 'parametros_oc',
+        label: 'Parámetros de OC',
+        path: '/app/admin-global/parametros-oc',
+        navCode: 'NAV_ITEM_ADMIN_GLOBAL_PARAMETROS_OC',
+        moduleTitle: 'Parámetros de OC',
+        check: { action: 'read', subject: 'OdooIntegration' }
       }
     ]
   },

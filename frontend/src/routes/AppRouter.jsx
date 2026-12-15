@@ -22,6 +22,7 @@ import { SupplierViewPage } from '../pages/SupplierViewPage'
 import { SupplierCreatePage, SupplierEditPage } from '../pages/SupplierUpsertPage'
 import { ClientListPage } from '../pages/ClientListPage'
 import { OdooConnectionPage } from '../pages/OdooConnectionPage'
+import { PurchaseOrderSettingsPage } from '../pages/PurchaseOrderSettingsPage'
 import { ClientViewPage } from '../pages/ClientViewPage'
 import { ClientCreatePage, ClientEditPage } from '../pages/ClientUpsertPage'
 import { StandardTemplatesListPage } from '../pages/StandardTemplatesListPage'
@@ -221,6 +222,14 @@ export function AppRouter() {
                 element={
                   <RequireCan I="read" a="Client">
                     <ClientViewPage />
+                  </RequireCan>
+                }
+              />
+              <Route
+                path="admin-global/parametros-oc"
+                element={
+                  <RequireCan I="read" a="OdooIntegration">
+                    <PurchaseOrderSettingsPage />
                   </RequireCan>
                 }
               />
