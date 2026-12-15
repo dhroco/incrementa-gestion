@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAbility } from '@casl/react'
 import { PageShell } from '../components/PageShell'
 import { DateInputCL } from '../components/DateInputCL'
@@ -77,6 +77,82 @@ export function OdooConnectionPage() {
     setNotice(null)
   }
 
+  const run = useCallback(
+    async (kind, call, okMessage) => {
+      setBusy(kind)
+      setActionError(null)
+      setNotice(null)
+      try {
+        const res = await call()
+        if (!res.ok) {
+          setActionError(res.message ?? 'No se pudo completar la acción.')
+          return
+        }
+        applyView(res.data)
+        const message = typeof okMessage === 'function' ? okMessage(res.data) : okMessage
+        if (message) setNotice(message)
+      } finally {
+        setBusy(null)
+      }
+    },
+    [applyView]
+  )
+
+  const onTest = useCallback(() => {
+    run('test', () => testOdooConnection({}), (data) =>
+      data?.test?.ok === true ? 'La prueba salió bien.' : 'La prueba falló. Revisa el detalle más abajo.'
+    )
+  }, [run])
+
+  const isActive = view?.is_active === true
+  const onToggleActive = useCallback(() => {
+    const next = !isActive
+    run(
+      'active',
+      () => setOdooConnectionActive(next, {}),
+      next ? 'Integración activada.' : 'Integración desactivada.'
+    )
+  }, [run, isActive])
+
+  const saved = formFromView(view)
+  const dirty =
+    form.base_url !== saved.base_url ||
+    form.database_name !== saved.database_name ||
+    form.login !== saved.login ||
+    form.api_key_expires_at !== saved.api_key_expires_at ||
+    form.api_key.trim() !== ''
+  const formDisabled = !canUpdate || view?.encryption_ready === false
+  const canTest = canUpdate && Boolean(view?.configured) && !dirty && !busy
+  const canActivate = canUpdate && view?.last_test_ok === true && !dirty && !busy
+
+  // Botones en el encabezado (a la derecha), como en el resto de las pantallas.
+  const subActions = useMemo(() => {
+    if (!view || !canUpdate) return null
+    return (
+      <>
+        <button
+          type="submit"
+          form="odoo-connection-form"
+          className="btn"
+          disabled={formDisabled || !dirty || Boolean(busy)}
+        >
+          {busy === 'save' ? 'Guardando…' : 'Guardar'}
+        </button>
+        <button type="button" className="btn" onClick={onTest} disabled={!canTest}>
+          {busy === 'test' ? 'Probando…' : 'Probar conexión'}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={onToggleActive}
+          disabled={isActive ? Boolean(busy) : !canActivate}
+        >
+          {isActive ? 'Desactivar' : 'Activar'}
+        </button>
+      </>
+    )
+  }, [view, canUpdate, formDisabled, dirty, busy, canTest, canActivate, isActive, onTest, onToggleActive])
+
   if (loading) {
     return (
       <PageShell title="Integración Odoo">
@@ -93,36 +169,6 @@ export function OdooConnectionPage() {
     )
   }
 
-  const saved = formFromView(view)
-  const dirty =
-    form.base_url !== saved.base_url ||
-    form.database_name !== saved.database_name ||
-    form.login !== saved.login ||
-    form.api_key_expires_at !== saved.api_key_expires_at ||
-    form.api_key.trim() !== ''
-  const formDisabled = !canUpdate || view.encryption_ready === false
-  const canTest = canUpdate && view.configured && !dirty && !busy
-  const canActivate = canUpdate && view.last_test_ok === true && !dirty && !busy
-  const lastTestAt = formatDateTime(view.last_test_at)
-
-  async function run(kind, call, okMessage) {
-    setBusy(kind)
-    setActionError(null)
-    setNotice(null)
-    try {
-      const res = await call()
-      if (!res.ok) {
-        setActionError(res.message ?? 'No se pudo completar la acción.')
-        return
-      }
-      applyView(res.data)
-      const message = typeof okMessage === 'function' ? okMessage(res.data) : okMessage
-      if (message) setNotice(message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   function onSave(e) {
     e.preventDefault()
     if (formDisabled || busy) return
@@ -136,20 +182,7 @@ export function OdooConnectionPage() {
     run('save', () => saveOdooConnection(payload, {}), 'Conexión guardada. Pruébala antes de activarla.')
   }
 
-  function onTest() {
-    run('test', () => testOdooConnection({}), (data) =>
-      data?.test?.ok === true ? 'La prueba salió bien.' : 'La prueba falló. Revisa el detalle más abajo.'
-    )
-  }
-
-  function onToggleActive() {
-    const next = view.is_active !== true
-    run(
-      'active',
-      () => setOdooConnectionActive(next, {}),
-      next ? 'Integración activada.' : 'Integración desactivada.'
-    )
-  }
+  const lastTestAt = formatDateTime(view.last_test_at)
 
   const keyHint = view.has_api_key
     ? 'Clave configurada; deja el campo vacío para no cambiarla'
@@ -159,6 +192,7 @@ export function OdooConnectionPage() {
     <PageShell
       title="Integración Odoo"
       subtitle="Conexión con Odoo para generar órdenes de compra desde los contratos firmados."
+      actions={subActions}
     >
       {view.encryption_ready === false ? (
         <div className="ph-panel" role="alert" data-testid="odoo-encryption-warning">
@@ -266,24 +300,6 @@ export function OdooConnectionPage() {
           </div>
         </form>
 
-        {canUpdate ? (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
-            <button
-              type="submit"
-              form="odoo-connection-form"
-              className="btn"
-              disabled={formDisabled || !dirty || Boolean(busy)}
-            >
-              {busy === 'save' ? 'Guardando…' : 'Guardar'}
-            </button>
-            <button type="button" className="btn" onClick={onTest} disabled={!canTest}>
-              {busy === 'test' ? 'Probando…' : 'Probar conexión'}
-            </button>
-            <button type="button" className="btn" onClick={onToggleActive} disabled={view.is_active ? Boolean(busy) : !canActivate}>
-              {view.is_active ? 'Desactivar' : 'Activar'}
-            </button>
-          </div>
-        ) : null}
         {canUpdate && dirty ? (
           <p style={{ opacity: 0.75 }}>Guarda los cambios antes de probar o activar la conexión.</p>
         ) : null}
