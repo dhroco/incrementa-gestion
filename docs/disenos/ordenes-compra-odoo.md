@@ -51,7 +51,7 @@ En el código de Gestión:
   destino y debe coincidir).
 - El backend no tiene cliente de Key Vault; los secretos entran como variables en
   `containerapps.bicep` (`secretosDe`, `nombresSecretos`). Los permisos son filas `role_permissions`
-  contra `backend/config/permissionsCatalog.js`; los menús, filas `navigation_node` (migración).
+  contra `backend/config/permissionsCatalog.js`; los menús, el menú (`MENU_CONFIG`; la tabla `navigation_node` ya no existe, no hay migración de navegación).
 
 En el Odoo de prueba de pre-prod (14-dic, con la clave de Key Vault; los datos de prueba se borraron):
 - **JSON-2** responde como dice el contexto. Los errores traen `{name, message, arguments, context,

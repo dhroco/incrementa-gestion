@@ -1,5 +1,7 @@
 # Recorte · odoo-parametros-oc (SOLO LA PANTALLA; el backend va por AOD)
 
+> **15-dic-2026 (corrección):** la tabla `navigation_node` ya no existe (la eliminó `202605290015`); el menú se arma solo con `MENU_CONFIG` y los permisos CASL. **Este recorte NO lleva migración de navegación**; ignora cualquier mención a ellas en este texto.
+
 > **14-dic-2026:** la migración, los servicios, las rutas y las pruebas de backend de este texto pasaron a AOD
 > como `odoo-parametros-backend` (`docs/disenos/prompts/odoo-parametros-backend.md`). Aquí queda para el
 > arquitecto: la página `PurchaseOrderSettingsPage.jsx`, su ítem de menú y la migración de navegación.

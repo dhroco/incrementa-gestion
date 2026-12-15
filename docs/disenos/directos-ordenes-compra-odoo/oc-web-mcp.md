@@ -1,5 +1,7 @@
 # Recorte · oc-web-mcp
 
+> **15-dic-2026 (corrección):** la tabla `navigation_node` ya no existe (la eliminó `202605290015`); el menú se arma solo con `MENU_CONFIG` y los permisos CASL. **Este recorte NO lleva migración de navegación**; ignora cualquier mención a ellas en este texto.
+
 > Encargo de Ignacio (arquitecto), 14-dic-2026. **Este texto es el prompt del propose: se usa tal
 > cual.** Si algo de aquí no se puede cumplir, se consulta a la mesa; no se reinterpreta. Diseño:
 > `docs/disenos/ordenes-compra-odoo.md`. Base: `oc-confirmar-enviar` ya fusionado en `preprod`.
