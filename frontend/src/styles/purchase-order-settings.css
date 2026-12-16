@@ -1,0 +1,137 @@
+/* Pantalla «Parámetros de OC»: listas con scroll interno, estado y botón ⋮ por fila. */
+
+.po-section-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 18px 0 2px;
+}
+
+.po-section-help {
+  font-size: 13px;
+  color: #5a6370;
+  margin: 0 0 8px;
+}
+
+.po-counter,
+.po-legend {
+  font-size: 12px;
+  color: #5a6370;
+  margin: 6px 0 0;
+}
+
+/* Alto = encabezado + N filas de 48px: empresas ≈ 3 filas, plantillas ≈ 5 filas. */
+.po-scroll {
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #e3e6e8;
+  border-radius: 8px;
+  background: #fff;
+}
+.po-scroll--companies {
+  max-height: 184px;
+}
+.po-scroll--templates {
+  max-height: 280px;
+}
+
+.po-scroll .clause-list-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.po-scroll .clause-list-table td {
+  height: 48px;
+  vertical-align: middle;
+}
+
+.po-status {
+  display: inline-block;
+  border: 1px solid #c8cdd2;
+  border-radius: 9999px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: #fff;
+  white-space: nowrap;
+}
+.po-status--pending {
+  border-color: #657a8a;
+  font-weight: 700;
+}
+.po-status--out_of_scope {
+  color: var(--color-form-field-readonly-text);
+  border-color: var(--color-form-field-readonly-border);
+}
+
+/* Botón ⋮ que lleva directo al detalle de la fila. */
+.po-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #c8cdd2;
+  border-radius: 50%;
+  background: #fff;
+  color: #1a1a1a;
+  cursor: pointer;
+}
+.po-row-action:hover {
+  background: #f5f6f7;
+}
+.po-row-action:focus-visible {
+  outline: 2px solid #657a8a;
+  outline-offset: 1px;
+}
+.po-row-action-placeholder {
+  display: inline-block;
+  width: 30px;
+}
+
+.po-notice {
+  border: 1px solid #657a8a;
+  border-radius: 8px;
+  background: #fafafa;
+  padding: 8px 12px;
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+.po-hint {
+  font-size: 12px;
+  color: #5a6370;
+  margin-top: 3px;
+}
+.po-suggestion {
+  display: inline-block;
+  border: 1px dashed #c8cdd2;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: #5a6370;
+}
+
+.po-calc {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.po-calc td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #e3e6e8;
+}
+.po-calc td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.po-calc tr.po-calc-total td {
+  font-weight: 700;
+  border-top: 2px solid #1a1a1a;
+  border-bottom: none;
+}
+
+.po-sim-amount {
+  max-width: 200px;
+}
