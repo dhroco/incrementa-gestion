@@ -36,26 +36,14 @@ function createKnexDouble() {
   return { knex, calls }
 }
 
-function assertJsonArray(value, expected) {
-  assert.equal(typeof value, 'string')
-  const parsed = JSON.parse(value)
-  assert.equal(Array.isArray(parsed), true)
-  assert.deepEqual(parsed, expected)
-}
-
-test('los impuestos se escriben como JSON y el merge no toca created_at', async () => {
+test('el upsert de empresa escribe los impuestos de factura y boleta, sin listas jsonb, y el merge no toca created_at', async () => {
   const { knex, calls } = createKnexDouble()
   const repo = createPurchaseOrderSettingsRepository({ db: knex })
-  const empty = []
-  const natural = [{ id: 1, name: 'IVA' }]
-  const empresa = [{ id: 2, name: 'Exento' }]
 
   await repo.upsertCompanySetting({
     company_id: COMPANY_ID,
     odoo_company_id: 4,
     odoo_company_name: 'Incrementa SpA',
-    tax_ids_natural: empty,
-    tax_ids_empresa: empty,
     created_at: CREATED,
     updated_at: CREATED,
     updated_by: ACTOR
@@ -64,8 +52,38 @@ test('los impuestos se escriben como JSON y el merge no toca created_at', async 
     company_id: COMPANY_ID,
     odoo_company_id: 4,
     odoo_company_name: 'Incrementa SpA',
-    tax_ids_natural: natural,
-    tax_ids_empresa: empresa,
+    tax_invoice_id: 1,
+    tax_invoice_name: 'IVA 19%',
+    tax_fee_id: 2,
+    tax_fee_name: 'Retención 15,25%',
+    created_at: CREATED,
+    updated_at: UPDATED,
+    updated_by: ACTOR
+  })
+
+  const [emptyCall, filledCall] = calls
+  assert.equal(emptyCall.table, 'purchase_order_company_setting')
+  for (const key of ['tax_invoice_id', 'tax_invoice_name', 'tax_fee_id', 'tax_fee_name']) {
+    assert.equal(emptyCall.insert[key], null)
+    assert.equal(emptyCall.merge[key], null)
+  }
+  assert.equal(filledCall.insert.tax_invoice_id, 1)
+  assert.equal(filledCall.merge.tax_fee_name, 'Retención 15,25%')
+  for (const call of calls) {
+    assert.equal(Object.hasOwn(call.insert, 'tax_ids_natural'), false)
+    assert.equal(Object.hasOwn(call.insert, 'tax_ids_empresa'), false)
+    assert.equal(Object.hasOwn(call.merge, 'created_at'), false)
+  }
+})
+
+test('el upsert de regla guarda el tipo de documento y el merge no toca created_at', async () => {
+  const { knex, calls } = createKnexDouble()
+  const repo = createPurchaseOrderSettingsRepository({ db: knex })
+
+  await repo.upsertTemplateRule({
+    template_id: TEMPLATE_ID,
+    amount_source: 'precio_numero',
+    document_type: 'boleta_honorarios',
     created_at: CREATED,
     updated_at: UPDATED,
     updated_by: ACTOR
@@ -78,20 +96,11 @@ test('los impuestos se escriben como JSON y el merge no toca created_at', async 
     updated_by: ACTOR
   })
 
-  const [emptyCall, filledCall, ruleCall] = calls
-  assert.equal(emptyCall.table, 'purchase_order_company_setting')
-  assertJsonArray(emptyCall.insert.tax_ids_natural, [])
-  assertJsonArray(emptyCall.insert.tax_ids_empresa, [])
-  assertJsonArray(emptyCall.merge.tax_ids_natural, [])
-  assertJsonArray(emptyCall.merge.tax_ids_empresa, [])
-  assert.equal(Object.hasOwn(emptyCall.merge, 'created_at'), false)
-
-  assertJsonArray(filledCall.insert.tax_ids_natural, natural)
-  assertJsonArray(filledCall.insert.tax_ids_empresa, empresa)
-  assertJsonArray(filledCall.merge.tax_ids_natural, natural)
-  assertJsonArray(filledCall.merge.tax_ids_empresa, empresa)
-  assert.equal(Object.hasOwn(filledCall.merge, 'created_at'), false)
-
-  assert.equal(ruleCall.table, 'purchase_order_template_rule')
-  assert.equal(Object.hasOwn(ruleCall.merge, 'created_at'), false)
+  const [typedCall, noneCall] = calls
+  assert.equal(typedCall.table, 'purchase_order_template_rule')
+  assert.equal(typedCall.insert.document_type, 'boleta_honorarios')
+  assert.equal(typedCall.merge.document_type, 'boleta_honorarios')
+  assert.equal(noneCall.insert.document_type, null)
+  assert.equal(noneCall.merge.document_type, null)
+  assert.equal(Object.hasOwn(typedCall.merge, 'created_at'), false)
 })
